@@ -1,0 +1,566 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0768772D47B46ED4C108A634 /* UnifiedFeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0380D622868524EB4DFD3D8A /* UnifiedFeedView.swift */; };
+		0BF8FC680E83645132914928 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 706550482711E1083C718A0D /* Assets.xcassets */; };
+		1A080AF4E4B39FC438C34995 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 725D1C05FF82C3D9224C0515 /* ContentView.swift */; };
+		2930451730893587CF50132F /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38FDD0190E23E294228518B6 /* SettingsView.swift */; };
+		300FACD74147CD30162C678C /* LoginWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0857E16085497AAB1AA58C8 /* LoginWebView.swift */; };
+		33851B8793E9DE37FCD3B224 /* InstagramURLPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77C6556FA1C97B0D374F390D /* InstagramURLPolicy.swift */; };
+		340DB40266BEC44E7B27BE2F /* FilterSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A67BD7B8973E22BCCF256EE /* FilterSettingsTests.swift */; };
+		3FB0F2E9DAFEC5CD965697CA /* XWebViewStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1723905ED25D2DD409AD1954 /* XWebViewStore.swift */; };
+		616F8F86EF93A21D392AC563 /* XFilter.js in Resources */ = {isa = PBXBuildFile; fileRef = F03C7E2425926BC52AB8ACA9 /* XFilter.js */; };
+		640A6E1664D1FFB41FDF5E6B /* InstagramFilter.js in Resources */ = {isa = PBXBuildFile; fileRef = 574FDB74778BCEF70C2B9350 /* InstagramFilter.js */; };
+		83B1B8DEB5D44BF7432A3245 /* DMNotificationFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87EFBBFFDFE3A6DEACD38108 /* DMNotificationFilterTests.swift */; };
+		87FCB0863631D2BA16666363 /* SocializeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F34B27E860B5416320457E65 /* SocializeApp.swift */; };
+		88EC7B053B771BAAB75317E6 /* XScriptLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB164B4919A1B91A3BF47F70 /* XScriptLoader.swift */; };
+		8F3B7E548001015C1D85D894 /* SocializeShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BF35660926C9ABFAE5477C /* SocializeShortcuts.swift */; };
+		9619CA020B0938DA9213113F /* FilterSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0185048B88D56870A5C98E /* FilterSettings.swift */; };
+		A1D2612E7EB6E28080BB2040 /* HomeScreenIconGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8F86269BB9AA725BA72FFD5 /* HomeScreenIconGenerator.swift */; };
+		A7509E19550680CC2FB1D6FA /* DMNotificationFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2CDC28FD960D145C6BDFC1 /* DMNotificationFilter.swift */; };
+		B25850CC923115A2D63480E9 /* XPlatformTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EB46BCE4D9F794085CE1C59 /* XPlatformTests.swift */; };
+		B6EFFA0685CE32A320097F77 /* XWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF2706880041523E50AE3B70 /* XWebView.swift */; };
+		C6976E9322A9E2445C48616C /* SocialTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEEAC7875804F6C9E33550DA /* SocialTab.swift */; };
+		D4CEF8D28EFE4248995884CF /* InstagramURLPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6174BFD8ECA7139583C5C0F /* InstagramURLPolicyTests.swift */; };
+		D88F2CC29740803D04C966E1 /* InstagramWebViewStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C07E64904C8D8BBF6214168 /* InstagramWebViewStore.swift */; };
+		F0B85029F8FD1B446B036CE7 /* InstagramWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98AA73FBAF9645C12A0BD322 /* InstagramWebView.swift */; };
+		F2EB1A32B28D5D05E88D881A /* DMNotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4528F45D691E23CB850DB4B /* DMNotificationManager.swift */; };
+		F876E5159BA64B182554A0AF /* XURLPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F3D94B07795425247BFA5FD /* XURLPolicy.swift */; };
+		FA42D018A4B0B447A551734C /* InstagramScriptLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5AB4C7AAB5857D0BC0D8983 /* InstagramScriptLoader.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		CAA621290D9AA78A68CCF353 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9E63438A9029513D3D611519 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 68EEE2D40918D737D02908D4;
+			remoteInfo = Socialize;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0380D622868524EB4DFD3D8A /* UnifiedFeedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedFeedView.swift; sourceTree = "<group>"; };
+		04AB870D97DC5FEFA3692610 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		0C07E64904C8D8BBF6214168 /* InstagramWebViewStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstagramWebViewStore.swift; sourceTree = "<group>"; };
+		1089E59486B15D3E4FCF92D7 /* Socialize.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Socialize.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1723905ED25D2DD409AD1954 /* XWebViewStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XWebViewStore.swift; sourceTree = "<group>"; };
+		2EB46BCE4D9F794085CE1C59 /* XPlatformTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XPlatformTests.swift; sourceTree = "<group>"; };
+		32EFE4C40E3F2C902BD772CC /* SocializeTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SocializeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		38FDD0190E23E294228518B6 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		3A67BD7B8973E22BCCF256EE /* FilterSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterSettingsTests.swift; sourceTree = "<group>"; };
+		4A2CDC28FD960D145C6BDFC1 /* DMNotificationFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DMNotificationFilter.swift; sourceTree = "<group>"; };
+		574FDB74778BCEF70C2B9350 /* InstagramFilter.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = InstagramFilter.js; sourceTree = "<group>"; };
+		5F3D94B07795425247BFA5FD /* XURLPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XURLPolicy.swift; sourceTree = "<group>"; };
+		706550482711E1083C718A0D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		725D1C05FF82C3D9224C0515 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		77C6556FA1C97B0D374F390D /* InstagramURLPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstagramURLPolicy.swift; sourceTree = "<group>"; };
+		7A0185048B88D56870A5C98E /* FilterSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterSettings.swift; sourceTree = "<group>"; };
+		87EFBBFFDFE3A6DEACD38108 /* DMNotificationFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DMNotificationFilterTests.swift; sourceTree = "<group>"; };
+		98AA73FBAF9645C12A0BD322 /* InstagramWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstagramWebView.swift; sourceTree = "<group>"; };
+		AEEAC7875804F6C9E33550DA /* SocialTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialTab.swift; sourceTree = "<group>"; };
+		B4528F45D691E23CB850DB4B /* DMNotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DMNotificationManager.swift; sourceTree = "<group>"; };
+		BB164B4919A1B91A3BF47F70 /* XScriptLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XScriptLoader.swift; sourceTree = "<group>"; };
+		C2BF35660926C9ABFAE5477C /* SocializeShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocializeShortcuts.swift; sourceTree = "<group>"; };
+		C6174BFD8ECA7139583C5C0F /* InstagramURLPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstagramURLPolicyTests.swift; sourceTree = "<group>"; };
+		D0857E16085497AAB1AA58C8 /* LoginWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginWebView.swift; sourceTree = "<group>"; };
+		D5AB4C7AAB5857D0BC0D8983 /* InstagramScriptLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstagramScriptLoader.swift; sourceTree = "<group>"; };
+		D8F86269BB9AA725BA72FFD5 /* HomeScreenIconGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeScreenIconGenerator.swift; sourceTree = "<group>"; };
+		EF2706880041523E50AE3B70 /* XWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XWebView.swift; sourceTree = "<group>"; };
+		F03C7E2425926BC52AB8ACA9 /* XFilter.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = XFilter.js; sourceTree = "<group>"; };
+		F34B27E860B5416320457E65 /* SocializeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocializeApp.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		16F5F20C6734A1A0C41D5D02 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				4A2CDC28FD960D145C6BDFC1 /* DMNotificationFilter.swift */,
+				B4528F45D691E23CB850DB4B /* DMNotificationManager.swift */,
+				7A0185048B88D56870A5C98E /* FilterSettings.swift */,
+				D8F86269BB9AA725BA72FFD5 /* HomeScreenIconGenerator.swift */,
+				AEEAC7875804F6C9E33550DA /* SocialTab.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		1DD3FFD5DF3D7752A15C1956 /* Socialize */ = {
+			isa = PBXGroup;
+			children = (
+				B84CEBC203933DCB3BF8F2F8 /* App */,
+				16F5F20C6734A1A0C41D5D02 /* Core */,
+				F3F183D1917599A6647C5F06 /* Platforms */,
+				F7F281584F15F5BE7A8F4A7D /* Resources */,
+				E3564E27A73DF220838A51E4 /* UI */,
+			);
+			path = Socialize;
+			sourceTree = "<group>";
+		};
+		3825719DB7FBD6926C3A3A35 /* SocializeTests */ = {
+			isa = PBXGroup;
+			children = (
+				87EFBBFFDFE3A6DEACD38108 /* DMNotificationFilterTests.swift */,
+				3A67BD7B8973E22BCCF256EE /* FilterSettingsTests.swift */,
+				C6174BFD8ECA7139583C5C0F /* InstagramURLPolicyTests.swift */,
+				2EB46BCE4D9F794085CE1C59 /* XPlatformTests.swift */,
+			);
+			path = SocializeTests;
+			sourceTree = "<group>";
+		};
+		46A90FDCEE46462B58606D19 /* X */ = {
+			isa = PBXGroup;
+			children = (
+				F03C7E2425926BC52AB8ACA9 /* XFilter.js */,
+				BB164B4919A1B91A3BF47F70 /* XScriptLoader.swift */,
+				5F3D94B07795425247BFA5FD /* XURLPolicy.swift */,
+			);
+			path = X;
+			sourceTree = "<group>";
+		};
+		4B2A5C889A9D0F05C503CF70 = {
+			isa = PBXGroup;
+			children = (
+				1DD3FFD5DF3D7752A15C1956 /* Socialize */,
+				3825719DB7FBD6926C3A3A35 /* SocializeTests */,
+				91669CBC3C6FE400F803F4EF /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		91669CBC3C6FE400F803F4EF /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				1089E59486B15D3E4FCF92D7 /* Socialize.app */,
+				32EFE4C40E3F2C902BD772CC /* SocializeTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		B84CEBC203933DCB3BF8F2F8 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				F34B27E860B5416320457E65 /* SocializeApp.swift */,
+				C2BF35660926C9ABFAE5477C /* SocializeShortcuts.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		BBA9A667A0ED29E7C686AD8A /* Instagram */ = {
+			isa = PBXGroup;
+			children = (
+				574FDB74778BCEF70C2B9350 /* InstagramFilter.js */,
+				D5AB4C7AAB5857D0BC0D8983 /* InstagramScriptLoader.swift */,
+				77C6556FA1C97B0D374F390D /* InstagramURLPolicy.swift */,
+			);
+			path = Instagram;
+			sourceTree = "<group>";
+		};
+		E3564E27A73DF220838A51E4 /* UI */ = {
+			isa = PBXGroup;
+			children = (
+				725D1C05FF82C3D9224C0515 /* ContentView.swift */,
+				98AA73FBAF9645C12A0BD322 /* InstagramWebView.swift */,
+				0C07E64904C8D8BBF6214168 /* InstagramWebViewStore.swift */,
+				D0857E16085497AAB1AA58C8 /* LoginWebView.swift */,
+				38FDD0190E23E294228518B6 /* SettingsView.swift */,
+				0380D622868524EB4DFD3D8A /* UnifiedFeedView.swift */,
+				EF2706880041523E50AE3B70 /* XWebView.swift */,
+				1723905ED25D2DD409AD1954 /* XWebViewStore.swift */,
+			);
+			path = UI;
+			sourceTree = "<group>";
+		};
+		F3F183D1917599A6647C5F06 /* Platforms */ = {
+			isa = PBXGroup;
+			children = (
+				BBA9A667A0ED29E7C686AD8A /* Instagram */,
+				46A90FDCEE46462B58606D19 /* X */,
+			);
+			path = Platforms;
+			sourceTree = "<group>";
+		};
+		F7F281584F15F5BE7A8F4A7D /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				706550482711E1083C718A0D /* Assets.xcassets */,
+				04AB870D97DC5FEFA3692610 /* Info.plist */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		68EEE2D40918D737D02908D4 /* Socialize */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5BC7BC626AA3C7E37D447C30 /* Build configuration list for PBXNativeTarget "Socialize" */;
+			buildPhases = (
+				8398F7C1C3490E2C4159E502 /* Sources */,
+				1A84DC5E1CC3CB8609628833 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Socialize;
+			packageProductDependencies = (
+			);
+			productName = Socialize;
+			productReference = 1089E59486B15D3E4FCF92D7 /* Socialize.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D82691EED9E0EA8CB8EB470F /* SocializeTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E855F42067483BB1710DE7A3 /* Build configuration list for PBXNativeTarget "SocializeTests" */;
+			buildPhases = (
+				82631CD0BE0F4DA7CF33EB76 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AB5C9AC3828E60B127BA9097 /* PBXTargetDependency */,
+			);
+			name = SocializeTests;
+			packageProductDependencies = (
+			);
+			productName = SocializeTests;
+			productReference = 32EFE4C40E3F2C902BD772CC /* SocializeTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		9E63438A9029513D3D611519 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					68EEE2D40918D737D02908D4 = {
+						DevelopmentTeam = 827UMZ89C2;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 1BBD8EEC5AA7E102F70E3745 /* Build configuration list for PBXProject "Socialize" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 4B2A5C889A9D0F05C503CF70;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 91669CBC3C6FE400F803F4EF /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				68EEE2D40918D737D02908D4 /* Socialize */,
+				D82691EED9E0EA8CB8EB470F /* SocializeTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1A84DC5E1CC3CB8609628833 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0BF8FC680E83645132914928 /* Assets.xcassets in Resources */,
+				640A6E1664D1FFB41FDF5E6B /* InstagramFilter.js in Resources */,
+				616F8F86EF93A21D392AC563 /* XFilter.js in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		82631CD0BE0F4DA7CF33EB76 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				83B1B8DEB5D44BF7432A3245 /* DMNotificationFilterTests.swift in Sources */,
+				340DB40266BEC44E7B27BE2F /* FilterSettingsTests.swift in Sources */,
+				D4CEF8D28EFE4248995884CF /* InstagramURLPolicyTests.swift in Sources */,
+				B25850CC923115A2D63480E9 /* XPlatformTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8398F7C1C3490E2C4159E502 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A080AF4E4B39FC438C34995 /* ContentView.swift in Sources */,
+				A7509E19550680CC2FB1D6FA /* DMNotificationFilter.swift in Sources */,
+				F2EB1A32B28D5D05E88D881A /* DMNotificationManager.swift in Sources */,
+				9619CA020B0938DA9213113F /* FilterSettings.swift in Sources */,
+				A1D2612E7EB6E28080BB2040 /* HomeScreenIconGenerator.swift in Sources */,
+				FA42D018A4B0B447A551734C /* InstagramScriptLoader.swift in Sources */,
+				33851B8793E9DE37FCD3B224 /* InstagramURLPolicy.swift in Sources */,
+				F0B85029F8FD1B446B036CE7 /* InstagramWebView.swift in Sources */,
+				D88F2CC29740803D04C966E1 /* InstagramWebViewStore.swift in Sources */,
+				300FACD74147CD30162C678C /* LoginWebView.swift in Sources */,
+				2930451730893587CF50132F /* SettingsView.swift in Sources */,
+				C6976E9322A9E2445C48616C /* SocialTab.swift in Sources */,
+				87FCB0863631D2BA16666363 /* SocializeApp.swift in Sources */,
+				8F3B7E548001015C1D85D894 /* SocializeShortcuts.swift in Sources */,
+				0768772D47B46ED4C108A634 /* UnifiedFeedView.swift in Sources */,
+				88EC7B053B771BAAB75317E6 /* XScriptLoader.swift in Sources */,
+				F876E5159BA64B182554A0AF /* XURLPolicy.swift in Sources */,
+				B6EFFA0685CE32A320097F77 /* XWebView.swift in Sources */,
+				3FB0F2E9DAFEC5CD965697CA /* XWebViewStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AB5C9AC3828E60B127BA9097 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 68EEE2D40918D737D02908D4 /* Socialize */;
+			targetProxy = CAA621290D9AA78A68CCF353 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		1A02950D9512D5123D0F50AB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.giovanifarias.socialize.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Socialize.app/Socialize";
+			};
+			name = Release;
+		};
+		236EBCAFFB74292D1BF1D790 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 827UMZ89C2;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Socialize/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.giovanifarias.socialize;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		41E58FF607D54202FF37B4D7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		556E6A5C8D6F32E25BDE4B47 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		704CA727B674DAFCF868AA29 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.giovanifarias.socialize.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Socialize.app/Socialize";
+			};
+			name = Debug;
+		};
+		DC77DA0EA2BC6CD1DBC9C92F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 827UMZ89C2;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Socialize/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.giovanifarias.socialize;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1BBD8EEC5AA7E102F70E3745 /* Build configuration list for PBXProject "Socialize" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				41E58FF607D54202FF37B4D7 /* Debug */,
+				556E6A5C8D6F32E25BDE4B47 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5BC7BC626AA3C7E37D447C30 /* Build configuration list for PBXNativeTarget "Socialize" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DC77DA0EA2BC6CD1DBC9C92F /* Debug */,
+				236EBCAFFB74292D1BF1D790 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E855F42067483BB1710DE7A3 /* Build configuration list for PBXNativeTarget "SocializeTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				704CA727B674DAFCF868AA29 /* Debug */,
+				1A02950D9512D5123D0F50AB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 9E63438A9029513D3D611519 /* Project object */;
+}
