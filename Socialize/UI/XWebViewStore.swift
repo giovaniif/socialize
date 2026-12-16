@@ -138,6 +138,7 @@ final class XWebViewStore: NSObject, ObservableObject {
     @Published var progress: Double = 0
     @Published var currentPath: String = "/home"
     @Published var profilePath: String?
+    @Published var ownUserID: String?
     @Published var isNavBarCompact: Bool = false
     @Published var loginIsLoading: Bool = false
     @Published var loginProgress: Double = 0
@@ -191,20 +192,33 @@ final class XWebViewStore: NSObject, ObservableObject {
         return true
     }
 
+    nonisolated static func extractNumericUserID(fromTwid raw: String) -> String? {
+        let decoded = (raw.removingPercentEncoding ?? raw)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
+        let stripped = decoded.replacingOccurrences(of: "u=", with: "")
+        guard !stripped.isEmpty, stripped.allSatisfy(\.isNumber) else { return nil }
+        return stripped
+    }
+
     // MARK: - Auth
 
     func refreshAuthState() {
         WKWebsiteDataStore.default().httpCookieStore.getAllCookies { [weak self] cookies in
-            let hasSession = cookies.contains { cookie in
-                let domain = cookie.domain.lowercased()
-                let isX = domain.contains("x.com") || domain.contains("twitter.com")
-                return isX && cookie.name == "auth_token" && !cookie.value.isEmpty
+            let xCookies = cookies.filter {
+                let domain = $0.domain.lowercased()
+                return domain.contains("x.com") || domain.contains("twitter.com")
             }
+            let hasSession = xCookies.contains { $0.name == "auth_token" && !$0.value.isEmpty }
+            let rawTwid = xCookies.first(where: { $0.name == "twid" })?.value ?? ""
+            let parsedUserID = Self.extractNumericUserID(fromTwid: rawTwid)
 
             Task { @MainActor in
                 guard let self else { return }
                 let wasAuth = self.isAuthenticated
                 self.isCheckingAuth = false
+                if let parsedUserID {
+                    self.ownUserID = parsedUserID
+                }
 
                 if hasSession && !wasAuth {
                     let currentPath = (self.loginWebView?.url?.path ?? "").lowercased()
@@ -358,16 +372,28 @@ final class XWebViewStore: NSObject, ObservableObject {
         }
         let urlObs = webView.observe(\.url, options: [.new]) { [weak self] wv, _ in
             Task { @MainActor in
-                let path = (wv.url?.path ?? "").lowercased()
-                self?.currentPath = path
-                let hideBottomBar = self?.isImmersivePath(path) ?? false
+                guard let self else { return }
+                let rawPath = wv.url?.path ?? ""
+                let path = rawPath.lowercased()
+                self.currentPath = path
+
+                // When `/i/user/<id>` resolves to `/<handle>`, cache the real profilePath automatically!
+                if self.selectedTab == .profile, Self.isValidProfilePath(rawPath) {
+                    let normalized = "/" + rawPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                    if self.profilePath != normalized {
+                        self.profilePath = normalized
+                        UserDefaults.standard.set(normalized, forKey: Self.profilePathDefaultsKey)
+                    }
+                }
+
+                let hideBottomBar = self.isImmersivePath(path)
                 let inset: CGFloat = hideBottomBar ? 0 : 84
                 if abs(wv.scrollView.contentInset.bottom - inset) > 0.5 {
                     wv.scrollView.contentInset.bottom = inset
                     wv.scrollView.verticalScrollIndicatorInsets.bottom = inset
                 }
                 if hideBottomBar {
-                    self?.isNavBarCompact = false
+                    self.isNavBarCompact = false
                 }
             }
         }
@@ -393,6 +419,20 @@ final class XWebViewStore: NSObject, ObservableObject {
         lastScrollY = nil
 
         let wv = sharedWebView()
+
+        if tab == .profile {
+            // Guaranteed profile navigation from any page (including /i/chat and /messages):
+            // prefer cached /<handle>, otherwise X's official permanent /i/user/<twid> redirect!
+            if let path = profilePath, let url = URL(string: "https://x.com\(path)") {
+                wv.load(URLRequest(url: url))
+                return
+            }
+            if let uid = ownUserID, let url = URL(string: "https://x.com/i/user/\(uid)") {
+                wv.load(URLRequest(url: url))
+                return
+            }
+        }
+
         let sectionArg: String
         switch tab {
         case .following: sectionArg = "feed"
@@ -403,7 +443,9 @@ final class XWebViewStore: NSObject, ObservableObject {
         let escapedProfile = (profilePath ?? "")
             .replacingOccurrences(of: "\\", with: "")
             .replacingOccurrences(of: "'", with: "")
-        let js = "window.__SOCIALITE_X_NAVIGATE__ && window.__SOCIALITE_X_NAVIGATE__('\(sectionArg)', '\(escapedProfile)');"
+        let escapedUID = (ownUserID ?? "")
+            .filter(\.isNumber)
+        let js = "window.__SOCIALITE_X_NAVIGATE__ && window.__SOCIALITE_X_NAVIGATE__('\(sectionArg)', '\(escapedProfile)', '\(escapedUID)');"
         wv.evaluateJavaScript(js, completionHandler: nil)
     }
 

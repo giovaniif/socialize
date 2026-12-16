@@ -52,6 +52,9 @@ final class XPlatformTests: XCTestCase {
         XCTAssertFalse(XWebViewStore.isValidProfilePath("/notifications"))
         XCTAssertFalse(XWebViewStore.isValidProfilePath("/messages"))
         XCTAssertTrue(XWebViewStore.isValidProfilePath("/giovanifarias"))
+        XCTAssertEqual(XWebViewStore.extractNumericUserID(fromTwid: "u%3D123456789"), "123456789")
+        XCTAssertEqual(XWebViewStore.extractNumericUserID(fromTwid: "\"u=987654321\""), "987654321")
+        XCTAssertNil(XWebViewStore.extractNumericUserID(fromTwid: ""))
     }
 
     func testDeepLinkParsingForInstagramAndX() {

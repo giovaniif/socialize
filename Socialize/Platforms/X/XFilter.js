@@ -770,7 +770,7 @@
     return true;
   }
 
-  window.__SOCIALITE_X_NAVIGATE__ = function (section, knownProfilePath) {
+  window.__SOCIALITE_X_NAVIGATE__ = function (section, knownProfilePath, knownUserID) {
     if (knownProfilePath) {
       reportProfilePathIfValid(knownProfilePath);
     }
@@ -789,7 +789,6 @@
     }
 
     if (section === "dms") {
-      // Prefer X's own live React Router DM / Chat link (handles both /i/chat and /messages!)
       var dmLink = document.querySelector(
         'a[data-testid="AppTabBar_DirectMessage_Link"], a[href="/i/chat"], a[href="/messages"], a[aria-label*="Direct Message" i], a[aria-label*="Mensagen" i], a[aria-label="Chat"]'
       );
@@ -814,7 +813,11 @@
         window.location.href = "https://x.com" + targetPath;
         return;
       }
-      // Fallback on mobile X: tap the top-left profile drawer button and click the user's real profile link!
+      var uid = knownUserID || getOwnUserIDFromCookie();
+      if (uid) {
+        window.location.href = "https://x.com/i/user/" + uid;
+        return;
+      }
       openProfileViaDrawer();
     }
   };
