@@ -101,6 +101,8 @@
 
   var STYLE_ID = "socialite-x-style";
   var cleanTimer = null;
+  var followingRetryTimer = null;
+  var followingRetryAttempts = 0;
   var lastAppliedCSS = null;
   var lastReportedProfilePath = null;
   var isCleaning = false;
@@ -281,7 +283,7 @@
   function detectOwnProfile() {
     if (lastReportedProfilePath) return;
 
-    // 1. Direct X testid selectors (very stable on X web)
+    // 1. Direct X testid selectors (desktop/tablet or when side drawer is open)
     var profileLink = document.querySelector(
       'a[data-testid="AppTabBar_Profile_Link"], a[data-testid="DashButton_ProfileIcon_Link"], a[aria-label="Profile"], a[aria-label="Perfil"]'
     );
@@ -289,12 +291,27 @@
       return;
     }
 
-    // 2. Fallback: parse embedded __INITIAL_STATE__ screen_name
+    // 2. Read own user ID from twid cookie and look up screen_name in window.__INITIAL_STATE__
+    try {
+      var twidMatch = (document.cookie || "").match(/twid=u(?:%3D|=)(\d+)/i);
+      var myId = twidMatch ? twidMatch[1] : null;
+      if (myId && window.__INITIAL_STATE__ && window.__INITIAL_STATE__.entities && window.__INITIAL_STATE__.entities.users && window.__INITIAL_STATE__.entities.users.entities) {
+        var me = window.__INITIAL_STATE__.entities.users.entities[myId];
+        if (me && me.screen_name && reportProfilePathIfValid("/" + me.screen_name)) {
+          return;
+        }
+      }
+    } catch (_) {}
+
+    // 3. Fallback: parse embedded JSON scripts matching viewer / own screen_name
     try {
       var scripts = document.querySelectorAll("script");
       for (var i = 0; i < scripts.length; i++) {
         var txt = scripts[i].textContent || "";
         if (txt.indexOf('"screen_name"') === -1) continue;
+        if (txt.indexOf("twid") === -1 && txt.indexOf("__INITIAL_STATE__") === -1 && txt.indexOf("session") === -1) {
+          continue;
+        }
         var m = txt.match(/"screen_name"\s*:\s*"([a-zA-Z0-9_]{1,20})"/);
         if (m && reportProfilePathIfValid("/" + m[1])) {
           return;
@@ -303,39 +320,98 @@
     } catch (_) {}
   }
 
+  function isFollowingTabElement(tab) {
+    var direct = (tab.textContent || "").trim().toLowerCase();
+    if (FOLLOWING_TAB_LABELS.has(direct)) return true;
+    var spans = tab.querySelectorAll("span");
+    for (var i = 0; i < spans.length; i++) {
+      var t = (spans[i].textContent || "").trim().toLowerCase();
+      if (FOLLOWING_TAB_LABELS.has(t)) return true;
+    }
+    return false;
+  }
+
+  function activateTab(tab) {
+    try {
+      tab.click();
+      tab.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, view: window })
+      );
+    } catch (_) {}
+  }
+
   function enforceFollowingTab() {
     if (!config.forceFollowingOnly) return;
     var path = (window.location.pathname || "/").toLowerCase();
     if (path !== "/home" && path !== "/") return;
 
-    var tablists = document.querySelectorAll('[role="tablist"]');
-    tablists.forEach(function (tablist) {
+    var containers = document.querySelectorAll('[role="tablist"], [data-testid="ScrollSnap-List"]');
+    containers.forEach(function (tablist) {
       var tabs = tablist.querySelectorAll('[role="tab"]');
       if (tabs.length < 2) return;
 
-      var forYouTab = null;
       var followingTab = null;
-
       tabs.forEach(function (tab) {
-        var label = (tab.textContent || "").trim().toLowerCase();
-        if (FOR_YOU_TAB_LABELS.has(label)) {
-          forYouTab = tab;
-        } else if (FOLLOWING_TAB_LABELS.has(label)) {
+        if (isFollowingTabElement(tab)) {
           followingTab = tab;
         }
       });
 
-      if (followingTab) {
-        // Automatically switch from "For you" -> "Following" if not yet selected!
-        if (followingTab.getAttribute("aria-selected") !== "true") {
-          followingTab.click();
+      if (!followingTab) return;
+
+      // 1. Switch to Following if it's not currently selected (retry until React hydration accepts it).
+      if (followingTab.getAttribute("aria-selected") !== "true") {
+        activateTab(followingTab);
+        scheduleFollowingRetry();
+      } else if (followingRetryTimer !== null) {
+        clearInterval(followingRetryTimer);
+        followingRetryTimer = null;
+        followingRetryAttempts = 0;
+      }
+
+      // 2. Hide EVERY other tab in this tablist (For you + all extra Lists/Communities/pinned tabs).
+      tabs.forEach(function (tab) {
+        if (tab === followingTab) return;
+        var wrapper = tab.closest('[role="presentation"]') || tab.parentElement || tab;
+        // Make sure we never hide a container holding the Following tab itself.
+        if (wrapper && !wrapper.contains(followingTab)) {
+          hideNode(wrapper, "suggested", "Hid non-Following X tab");
+        } else {
+          hideNode(tab, "suggested", "Hid non-Following X tab");
         }
-        if (forYouTab) {
-          var forYouWrapper = forYouTab.closest('[role="presentation"]') || forYouTab;
-          hideNode(forYouWrapper, "suggested", "Hid X For You tab");
+      });
+    });
+  }
+
+  function scheduleFollowingRetry() {
+    if (followingRetryTimer !== null) return;
+    followingRetryAttempts = 0;
+    followingRetryTimer = setInterval(function () {
+      followingRetryAttempts++;
+      if (followingRetryAttempts > 20) {
+        clearInterval(followingRetryTimer);
+        followingRetryTimer = null;
+        return;
+      }
+      var path = (window.location.pathname || "/").toLowerCase();
+      if (path !== "/home" && path !== "/") {
+        clearInterval(followingRetryTimer);
+        followingRetryTimer = null;
+        return;
+      }
+      var tabs = document.querySelectorAll('[role="tab"]');
+      for (var i = 0; i < tabs.length; i++) {
+        if (isFollowingTabElement(tabs[i])) {
+          if (tabs[i].getAttribute("aria-selected") === "true") {
+            clearInterval(followingRetryTimer);
+            followingRetryTimer = null;
+          } else {
+            activateTab(tabs[i]);
+          }
+          break;
         }
       }
-    });
+    }, 350);
   }
 
   function hideXBottomBarFallback() {

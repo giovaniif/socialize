@@ -216,6 +216,7 @@ final class XWebViewStore: NSObject, ObservableObject {
                         self.isAuthenticated = true
                         self.teardownLoginWebView()
                         self.scheduleSecondaryPrewarm()
+                        Task { await self.fetchOwnScreenNameFromAPI() }
                     }
                 } else if !hasSession && wasAuth {
                     self.prewarmTask?.cancel()
@@ -289,6 +290,68 @@ final class XWebViewStore: NSObject, ObservableObject {
         isAuthenticated = true
         teardownLoginWebView()
         scheduleSecondaryPrewarm()
+        Task { await fetchOwnScreenNameFromAPI() }
+    }
+
+    /// Reliably resolves the logged-in user's X @handle via X's own account/settings endpoint
+    /// using local WKWebView cookies (mobile X has no Profile link in its bottom nav bar).
+    func fetchOwnScreenNameFromAPI() async {
+        let cookies: [HTTPCookie] = await withCheckedContinuation { continuation in
+            WKWebsiteDataStore.default().httpCookieStore.getAllCookies { all in
+                continuation.resume(returning: all)
+            }
+        }
+
+        let xCookies = cookies.filter {
+            let d = $0.domain.lowercased()
+            return d.contains("x.com") || d.contains("twitter.com")
+        }
+        guard xCookies.contains(where: { $0.name == "auth_token" && !$0.value.isEmpty }),
+              let ct0 = xCookies.first(where: { $0.name == "ct0" && !$0.value.isEmpty })?.value else {
+            return
+        }
+
+        guard let url = URL(string: "https://x.com/i/api/1.1/account/settings.json") else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 12
+        request.setValue(xCookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; "), forHTTPHeaderField: "Cookie")
+        request.setValue(
+            "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
+            forHTTPHeaderField: "Authorization"
+        )
+        request.setValue(ct0, forHTTPHeaderField: "x-csrf-token")
+        request.setValue("OAuth2Session", forHTTPHeaderField: "x-twitter-auth-type")
+        request.setValue("yes", forHTTPHeaderField: "x-twitter-active-user")
+        request.setValue("https://x.com/home", forHTTPHeaderField: "Referer")
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let screenName = json["screen_name"] as? String,
+                  !screenName.isEmpty else {
+                return
+            }
+
+            let path = "/\(screenName)"
+            guard Self.isValidProfilePath(path) else { return }
+            let changed = self.profilePath != path
+            self.profilePath = path
+            UserDefaults.standard.set(path, forKey: Self.profilePathDefaultsKey)
+            self.logger.info("Resolved X profile handle: \(path, privacy: .public)")
+
+            if let profileWV = self.webViews[.profile] {
+                let current = (profileWV.url?.path ?? "").lowercased()
+                if changed || current == "/home" || current == "/" {
+                    profileWV.load(URLRequest(url: self.resolvedEntryURL(for: .profile)))
+                }
+            } else if self.isAuthenticated && self.prewarmReady {
+                _ = self.webView(for: .profile)
+            }
+        } catch {
+            logger.debug("X screen_name lookup failed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private func scheduleSecondaryPrewarm() {
@@ -405,6 +468,10 @@ final class XWebViewStore: NSObject, ObservableObject {
 
         observations[tab] = [loadingObs, progressObs, urlObs, scrollObs]
         webViews[tab] = webView
+
+        if tab == .profile && profilePath == nil {
+            Task { await fetchOwnScreenNameFromAPI() }
+        }
 
         webView.load(URLRequest(url: resolvedEntryURL(for: tab)))
         return webView
