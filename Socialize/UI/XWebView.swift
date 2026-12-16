@@ -2,11 +2,10 @@ import SwiftUI
 import WebKit
 
 struct XWebView: UIViewRepresentable {
-    let tab: XTab
     @ObservedObject var store: XWebViewStore
 
     func makeUIView(context: Context) -> WKWebView {
-        store.webView(for: tab)
+        store.sharedWebView()
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}

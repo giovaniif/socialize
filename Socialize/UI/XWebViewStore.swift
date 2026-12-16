@@ -23,7 +23,7 @@ private final class WeakXScriptMessageHandler: NSObject, WKScriptMessageHandler 
 /// 2FA, and challenges work cleanly.
 private final class XLoginNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate {
     weak var store: XWebViewStore?
-    private let logger = Logger(subsystem: "com.giovanifarias.socialite", category: "XLogin")
+    private let logger = Logger(subsystem: "com.giovanifarias.socialize", category: "XLogin")
 
     init(store: XWebViewStore) {
         self.store = store
@@ -61,7 +61,6 @@ private final class XLoginNavigationDelegate: NSObject, WKNavigationDelegate, WK
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        // Return a real child WKWebView so Google / Apple OAuth popups keep `window.opener` intact!
         let popup = WKWebView(frame: .zero, configuration: configuration)
         popup.navigationDelegate = self
         popup.uiDelegate = self
@@ -126,18 +125,19 @@ private final class XLoginNavigationDelegate: NSObject, WKNavigationDelegate, WK
     }
 }
 
-/// Manages authentication state and persistent pre-warmed WKWebView instances for X (Twitter).
+/// Manages authentication state and a single fast, live SPA WKWebView for X (Twitter).
+/// Routing Feed / DMs / Profile through X's own SPA React Router avoids X's mobile web
+/// cold-load redirects back to `/home` and makes tab switches instantaneous (~30ms).
 @MainActor
 final class XWebViewStore: NSObject, ObservableObject {
     @Published var isAuthenticated: Bool = false
     @Published var isCheckingAuth: Bool = true
     @Published var selectedTab: XTab = .following
     @Published var toastMessage: String?
-    @Published var isLoadingByTab: [XTab: Bool] = [:]
-    @Published var progressByTab: [XTab: Double] = [:]
-    @Published var currentPathByTab: [XTab: String] = [:]
+    @Published var isLoading: Bool = false
+    @Published var progress: Double = 0
+    @Published var currentPath: String = "/home"
     @Published var profilePath: String?
-    @Published var prewarmReady: Bool = false
     @Published var isNavBarCompact: Bool = false
     @Published var loginIsLoading: Bool = false
     @Published var loginProgress: Double = 0
@@ -153,16 +153,15 @@ final class XWebViewStore: NSObject, ObservableObject {
         "jobs", "lists", "bookmarks", "communities"
     ]
 
-    private let logger = Logger(subsystem: "com.giovanifarias.socialite", category: "XWebViewStore")
-    private var webViews: [XTab: WKWebView] = [:]
-    private var observations: [XTab: [NSKeyValueObservation]] = [:]
+    private let logger = Logger(subsystem: "com.giovanifarias.socialize", category: "XWebViewStore")
+    private var mainWebView: WKWebView?
+    private var mainObservations: [NSKeyValueObservation] = []
     private var loginWebView: WKWebView?
     private var loginObservations: [NSKeyValueObservation] = []
     private lazy var loginDelegate = XLoginNavigationDelegate(store: self)
     private var toastDismissTask: Task<Void, Never>?
-    private var prewarmTask: Task<Void, Never>?
     private var settingsCancellables: Set<AnyCancellable> = []
-    private var lastScrollYByTab: [XTab: CGFloat] = [:]
+    private var lastScrollY: CGFloat?
     private var scrollDeltaAccumulator: CGFloat = 0
 
     init(settings: FilterSettings) {
@@ -215,14 +214,10 @@ final class XWebViewStore: NSObject, ObservableObject {
                         self.activeLoginPopup = nil
                         self.isAuthenticated = true
                         self.teardownLoginWebView()
-                        self.scheduleSecondaryPrewarm()
-                        Task { await self.fetchOwnScreenNameFromAPI() }
                     }
                 } else if !hasSession && wasAuth {
-                    self.prewarmTask?.cancel()
-                    self.prewarmReady = false
                     self.isAuthenticated = false
-                    self.teardownTabWebViews()
+                    self.teardownMainWebView()
                 }
             }
         }
@@ -258,7 +253,6 @@ final class XWebViewStore: NSObject, ObservableObject {
         let backObs = webView.observe(\.canGoBack, options: [.new]) { [weak self] wv, _ in
             Task { @MainActor in self?.loginCanGoBack = wv.canGoBack }
         }
-        // Observe SPA URL transitions (e.g. /i/flow/login -> /home via pushState) so auth finishes immediately!
         let urlObs = webView.observe(\.url, options: [.new]) { [weak self] _, _ in
             Task { @MainActor in self?.refreshAuthState() }
         }
@@ -284,90 +278,12 @@ final class XWebViewStore: NSObject, ObservableObject {
         dismissLoginPopup()
         loginWebView?.load(URLRequest(url: URL(string: "https://x.com/login")!))
     }
+
     func goBackLogin() { loginWebView?.goBack() }
 
     func forceEnterFilteredMode() {
         isAuthenticated = true
         teardownLoginWebView()
-        scheduleSecondaryPrewarm()
-        Task { await fetchOwnScreenNameFromAPI() }
-    }
-
-    /// Reliably resolves the logged-in user's X @handle via X's own account/settings endpoint
-    /// using local WKWebView cookies (mobile X has no Profile link in its bottom nav bar).
-    func fetchOwnScreenNameFromAPI() async {
-        let cookies: [HTTPCookie] = await withCheckedContinuation { continuation in
-            WKWebsiteDataStore.default().httpCookieStore.getAllCookies { all in
-                continuation.resume(returning: all)
-            }
-        }
-
-        let xCookies = cookies.filter {
-            let d = $0.domain.lowercased()
-            return d.contains("x.com") || d.contains("twitter.com")
-        }
-        guard xCookies.contains(where: { $0.name == "auth_token" && !$0.value.isEmpty }),
-              let ct0 = xCookies.first(where: { $0.name == "ct0" && !$0.value.isEmpty })?.value else {
-            return
-        }
-
-        guard let url = URL(string: "https://x.com/i/api/1.1/account/settings.json") else { return }
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.timeoutInterval = 12
-        request.setValue(xCookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; "), forHTTPHeaderField: "Cookie")
-        request.setValue(
-            "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
-            forHTTPHeaderField: "Authorization"
-        )
-        request.setValue(ct0, forHTTPHeaderField: "x-csrf-token")
-        request.setValue("OAuth2Session", forHTTPHeaderField: "x-twitter-auth-type")
-        request.setValue("yes", forHTTPHeaderField: "x-twitter-active-user")
-        request.setValue("https://x.com/home", forHTTPHeaderField: "Referer")
-
-        do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
-                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let screenName = json["screen_name"] as? String,
-                  !screenName.isEmpty else {
-                return
-            }
-
-            let path = "/\(screenName)"
-            guard Self.isValidProfilePath(path) else { return }
-            let changed = self.profilePath != path
-            self.profilePath = path
-            UserDefaults.standard.set(path, forKey: Self.profilePathDefaultsKey)
-            self.logger.info("Resolved X profile handle: \(path, privacy: .public)")
-
-            if let profileWV = self.webViews[.profile] {
-                let current = (profileWV.url?.path ?? "").lowercased()
-                if changed || current == "/home" || current == "/" {
-                    profileWV.load(URLRequest(url: self.resolvedEntryURL(for: .profile)))
-                }
-            } else if self.isAuthenticated && self.prewarmReady {
-                _ = self.webView(for: .profile)
-            }
-        } catch {
-            logger.debug("X screen_name lookup failed: \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    private func scheduleSecondaryPrewarm() {
-        prewarmTask?.cancel()
-        prewarmTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 700_000_000)
-            guard !Task.isCancelled, let self, self.isAuthenticated else { return }
-            _ = self.webView(for: .dms)
-            self.prewarmReady = true
-
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            guard !Task.isCancelled, self.isAuthenticated else { return }
-            if self.profilePath != nil {
-                _ = self.webView(for: .profile)
-            }
-        }
     }
 
     private func teardownLoginWebView() {
@@ -378,20 +294,18 @@ final class XWebViewStore: NSObject, ObservableObject {
         loginWebView = nil
     }
 
-    private func teardownTabWebViews() {
-        observations.removeAll()
-        for (_, wv) in webViews {
-            wv.stopLoading()
-            wv.navigationDelegate = nil
-            wv.uiDelegate = nil
-        }
-        webViews.removeAll()
+    private func teardownMainWebView() {
+        mainObservations.removeAll()
+        mainWebView?.stopLoading()
+        mainWebView?.navigationDelegate = nil
+        mainWebView?.uiDelegate = nil
+        mainWebView = nil
     }
 
-    // MARK: - Filtered Tabs
+    // MARK: - Unified X SPA WebView
 
-    func webView(for tab: XTab) -> WKWebView {
-        if let existing = webViews[tab] {
+    func sharedWebView() -> WKWebView {
+        if let existing = mainWebView {
             return existing
         }
 
@@ -405,7 +319,7 @@ final class XWebViewStore: NSObject, ObservableObject {
         config.applicationNameForUserAgent = InstagramScriptLoader.safariApplicationName
 
         let contentController = WKUserContentController()
-        let configJSON = settings.xScriptConfigJSON(for: tab)
+        let configJSON = settings.xScriptConfigJSON(for: .following)
         for script in XScriptLoader.makeUserScripts(configJSON: configJSON) {
             contentController.addUserScript(script)
         }
@@ -431,7 +345,7 @@ final class XWebViewStore: NSObject, ObservableObject {
 
         let loadingObs = webView.observe(\.isLoading, options: [.new]) { [weak self] wv, _ in
             Task { @MainActor in
-                self?.isLoadingByTab[tab] = wv.isLoading
+                self?.isLoading = wv.isLoading
                 if !wv.isLoading {
                     wv.scrollView.refreshControl?.endRefreshing()
                 }
@@ -439,14 +353,14 @@ final class XWebViewStore: NSObject, ObservableObject {
         }
         let progressObs = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] wv, _ in
             Task { @MainActor in
-                self?.progressByTab[tab] = wv.estimatedProgress
+                self?.progress = wv.estimatedProgress
             }
         }
         let urlObs = webView.observe(\.url, options: [.new]) { [weak self] wv, _ in
             Task { @MainActor in
                 let path = (wv.url?.path ?? "").lowercased()
-                self?.currentPathByTab[tab] = path
-                let hideBottomBar = self?.isImmersivePath(path, tab: tab) ?? false
+                self?.currentPath = path
+                let hideBottomBar = self?.isImmersivePath(path) ?? false
                 let inset: CGFloat = hideBottomBar ? 0 : 84
                 if abs(wv.scrollView.contentInset.bottom - inset) > 0.5 {
                     wv.scrollView.contentInset.bottom = inset
@@ -462,54 +376,59 @@ final class XWebViewStore: NSObject, ObservableObject {
             let minY = -sv.contentInset.top
             let maxY = max(minY, sv.contentSize.height - sv.bounds.height + sv.contentInset.bottom)
             Task { @MainActor in
-                self?.handleScrollUpdate(tab: tab, y: y, minY: minY, maxY: maxY)
+                self?.handleScrollUpdate(y: y, minY: minY, maxY: maxY)
             }
         }
 
-        observations[tab] = [loadingObs, progressObs, urlObs, scrollObs]
-        webViews[tab] = webView
+        mainObservations = [loadingObs, progressObs, urlObs, scrollObs]
+        mainWebView = webView
 
-        if tab == .profile && profilePath == nil {
-            Task { await fetchOwnScreenNameFromAPI() }
-        }
-
-        webView.load(URLRequest(url: resolvedEntryURL(for: tab)))
+        webView.load(URLRequest(url: URL(string: "https://x.com/home")!))
         return webView
     }
 
-    func resolvedEntryURL(for tab: XTab) -> URL {
-        if tab == .profile, let path = profilePath, !path.isEmpty,
-           let url = URL(string: "https://x.com\(path)") {
-            return url
+    func navigate(to tab: XTab) {
+        selectedTab = tab
+        isNavBarCompact = false
+        lastScrollY = nil
+
+        let wv = sharedWebView()
+        let sectionArg: String
+        switch tab {
+        case .following: sectionArg = "feed"
+        case .dms: sectionArg = "dms"
+        case .profile: sectionArg = "profile"
         }
-        return tab.entryURL
+
+        let escapedProfile = (profilePath ?? "")
+            .replacingOccurrences(of: "\\", with: "")
+            .replacingOccurrences(of: "'", with: "")
+        let js = "window.__SOCIALITE_X_NAVIGATE__ && window.__SOCIALITE_X_NAVIGATE__('\(sectionArg)', '\(escapedProfile)');"
+        wv.evaluateJavaScript(js, completionHandler: nil)
     }
 
-    func isImmersivePath(_ path: String, tab: XTab) -> Bool {
+    func isImmersivePath(_ path: String) -> Bool {
         if path.hasPrefix("/compose/") { return true }
-        if tab == .dms && path.hasPrefix("/messages/") && path != "/messages/" {
-            return true
-        }
+        if path.hasPrefix("/messages/") && path != "/messages/" { return true }
+        if path.hasPrefix("/i/chat/") && path != "/i/chat/" { return true }
         return false
     }
 
     func goHome(tab: XTab) {
-        let current = (currentPathByTab[tab] ?? "").lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        let target = resolvedEntryURL(for: tab).path.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        if current == target {
-            webViews[tab]?.scrollView.setContentOffset(.zero, animated: true)
+        let wv = sharedWebView()
+        if (tab == .following && (currentPath == "/home" || currentPath == "/")) ||
+           (tab == .dms && (currentPath == "/messages" || currentPath == "/i/chat")) ||
+           (tab == .profile && profilePath != nil && currentPath == profilePath?.lowercased()) {
+            wv.scrollView.setContentOffset(.zero, animated: true)
         } else {
-            webViews[tab]?.load(URLRequest(url: resolvedEntryURL(for: tab)))
+            navigate(to: tab)
         }
     }
 
     func reloadAll() {
-        for wv in webViews.values {
-            wv.reload()
-        }
+        mainWebView?.reload()
     }
 
-    /// Clears only X / Twitter cookies so signing out of X leaves Instagram signed in.
     func clearSessionCookies() {
         let dataStore = WKWebsiteDataStore.default()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
@@ -521,9 +440,7 @@ final class XWebViewStore: NSObject, ObservableObject {
             dataStore.removeData(ofTypes: types, for: xRecords) {
                 Task { @MainActor in
                     guard let self else { return }
-                    self.prewarmTask?.cancel()
-                    self.prewarmReady = false
-                    self.teardownTabWebViews()
+                    self.teardownMainWebView()
                     self.teardownLoginWebView()
                     self.profilePath = nil
                     UserDefaults.standard.removeObject(forKey: Self.profilePathDefaultsKey)
@@ -547,13 +464,6 @@ final class XWebViewStore: NSObject, ObservableObject {
 
     // MARK: - Private
 
-    private func tab(for webView: WKWebView) -> XTab {
-        for (tab, wv) in webViews where wv === webView {
-            return tab
-        }
-        return selectedTab
-    }
-
     private func observeSettingsChanges() {
         let changes = Publishers.MergeMany(
             settings.$xForceFollowingOnly.dropFirst().map { _ in () }.eraseToAnyPublisher(),
@@ -566,42 +476,39 @@ final class XWebViewStore: NSObject, ObservableObject {
         changes
             .debounce(for: .milliseconds(120), scheduler: RunLoop.main)
             .sink { [weak self] in
-                self?.pushLiveConfigToAllWebViews()
+                self?.pushLiveConfig()
             }
             .store(in: &settingsCancellables)
     }
 
-    private func pushLiveConfigToAllWebViews() {
-        for (tab, webView) in webViews {
-            let json = settings.xScriptConfigJSON(for: tab)
-            let js = "window.__SOCIALITE_X_UPDATE_CONFIG__ && window.__SOCIALITE_X_UPDATE_CONFIG__(\(json));"
-            webView.evaluateJavaScript(js, completionHandler: nil)
+    private func pushLiveConfig() {
+        guard let webView = mainWebView else { return }
+        let json = settings.xScriptConfigJSON(for: selectedTab)
+        let js = "window.__SOCIALITE_X_UPDATE_CONFIG__ && window.__SOCIALITE_X_UPDATE_CONFIG__(\(json));"
+        webView.evaluateJavaScript(js, completionHandler: nil)
 
-            let controller = webView.configuration.userContentController
-            controller.removeAllUserScripts()
-            for script in XScriptLoader.makeUserScripts(configJSON: json) {
-                controller.addUserScript(script)
-            }
+        let controller = webView.configuration.userContentController
+        controller.removeAllUserScripts()
+        for script in XScriptLoader.makeUserScripts(configJSON: json) {
+            controller.addUserScript(script)
         }
     }
 
-    private func handleScrollUpdate(tab: XTab, y: CGFloat, minY: CGFloat, maxY: CGFloat) {
-        guard tab == selectedTab else { return }
-
+    private func handleScrollUpdate(y: CGFloat, minY: CGFloat, maxY: CGFloat) {
         if y <= minY + 12 || (maxY > minY + 120 && y >= maxY - 24) {
-            lastScrollYByTab[tab] = y
+            lastScrollY = y
             scrollDeltaAccumulator = 0
             if isNavBarCompact { isNavBarCompact = false }
             return
         }
 
-        guard let prevY = lastScrollYByTab[tab] else {
-            lastScrollYByTab[tab] = y
+        guard let prevY = lastScrollY else {
+            lastScrollY = y
             return
         }
 
         let delta = y - prevY
-        lastScrollYByTab[tab] = y
+        lastScrollY = y
 
         if abs(delta) < 0.5 || y < minY || y > maxY { return }
 
@@ -620,7 +527,7 @@ final class XWebViewStore: NSObject, ObservableObject {
     }
 
     @objc private func handlePullToRefresh(_ sender: UIRefreshControl) {
-        webViews[selectedTab]?.reload()
+        mainWebView?.reload()
     }
 }
 
@@ -669,8 +576,7 @@ extension XWebViewStore: WKNavigationDelegate {
 
     nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         Task { @MainActor in
-            let activeTab = self.tab(for: webView)
-            let json = self.settings.xScriptConfigJSON(for: activeTab)
+            let json = self.settings.xScriptConfigJSON(for: self.selectedTab)
             let js = "window.__SOCIALITE_X_UPDATE_CONFIG__ && window.__SOCIALITE_X_UPDATE_CONFIG__(\(json));"
             webView.evaluateJavaScript(js, completionHandler: nil)
         }
@@ -726,17 +632,9 @@ extension XWebViewStore: WKScriptMessageHandler {
             }
         } else if type == "xProfilePath", let path = body["path"] as? String, Self.isValidProfilePath(path) {
             Task { @MainActor in
-                let changed = self.profilePath != path
                 self.profilePath = path
                 UserDefaults.standard.set(path, forKey: Self.profilePathDefaultsKey)
-                if let profileWV = self.webViews[.profile] {
-                    let current = (profileWV.url?.path ?? "").lowercased()
-                    if changed && (current == "/home" || current == "/") {
-                        profileWV.load(URLRequest(url: self.resolvedEntryURL(for: .profile)))
-                    }
-                } else if self.isAuthenticated {
-                    _ = self.webView(for: .profile)
-                }
+                self.logger.info("Captured X profile path: \(path, privacy: .public)")
             }
         }
     }

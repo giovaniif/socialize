@@ -11,8 +11,6 @@ struct ContentView: View {
     @State private var xPlatformMounted = false
     @State private var igDMsMounted = false
     @State private var igProfileMounted = false
-    @State private var xDMsMounted = false
-    @State private var xProfileMounted = false
     @Namespace private var tabHighlightNamespace
 
     private var activePlatform: SocialPlatformID {
@@ -44,13 +42,11 @@ struct ContentView: View {
             xStore.isNavBarCompact = false
             switch section {
             case .feed:
-                xStore.selectedTab = .following
+                xStore.navigate(to: .following)
             case .dms:
-                xDMsMounted = true
-                xStore.selectedTab = .dms
+                xStore.navigate(to: .dms)
             case .profile:
-                xProfileMounted = true
-                xStore.selectedTab = .profile
+                xStore.navigate(to: .profile)
             case .controls:
                 break
             }
@@ -91,15 +87,7 @@ struct ContentView: View {
         } else {
             if xStore.activeLoginPopup != nil { return true }
             if !xStore.isAuthenticated { return false }
-            if xSection == .dms {
-                let path = xStore.currentPathByTab[.dms] ?? ""
-                return xStore.isImmersivePath(path, tab: .dms)
-            }
-            if xSection == .feed {
-                let path = xStore.currentPathByTab[.following] ?? ""
-                return path.hasPrefix("/compose/")
-            }
-            return false
+            return xStore.isImmersivePath(xStore.currentPath)
         }
     }
 
@@ -307,54 +295,12 @@ struct ContentView: View {
             }
             .animation(.spring(response: 0.28, dampingFraction: 0.88), value: xStore.activeLoginPopup != nil)
         } else {
-            ZStack {
-                // Feed (Following only)
-                ZStack(alignment: .top) {
-                    XWebView(tab: .following, store: xStore)
-                        .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+            ZStack(alignment: .top) {
+                XWebView(store: xStore)
+                    .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
 
-                    if xSection == .feed,
-                       xStore.isLoadingByTab[.following] == true,
-                       let progress = xStore.progressByTab[.following],
-                       progress > 0, progress < 1 {
-                        progressBar(progress)
-                    }
-                }
-                .opacity(xSection == .feed ? 1 : 0)
-                .allowsHitTesting(xSection == .feed)
-
-                // DMs (pre-warmed)
-                if xDMsMounted || xStore.prewarmReady {
-                    ZStack(alignment: .top) {
-                        XWebView(tab: .dms, store: xStore)
-                            .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
-
-                        if xSection == .dms,
-                           xStore.isLoadingByTab[.dms] == true,
-                           let progress = xStore.progressByTab[.dms],
-                           progress > 0, progress < 1 {
-                            progressBar(progress)
-                        }
-                    }
-                    .opacity(xSection == .dms ? 1 : 0)
-                    .allowsHitTesting(xSection == .dms)
-                }
-
-                // Profile (pre-warmed)
-                if xProfileMounted || (xStore.prewarmReady && xStore.profilePath != nil) {
-                    ZStack(alignment: .top) {
-                        XWebView(tab: .profile, store: xStore)
-                            .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
-
-                        if xSection == .profile,
-                           xStore.isLoadingByTab[.profile] == true,
-                           let progress = xStore.progressByTab[.profile],
-                           progress > 0, progress < 1 {
-                            progressBar(progress)
-                        }
-                    }
-                    .opacity(xSection == .profile ? 1 : 0)
-                    .allowsHitTesting(xSection == .profile)
+                if xStore.isLoading, xStore.progress > 0, xStore.progress < 1 {
+                    progressBar(xStore.progress)
                 }
             }
         }

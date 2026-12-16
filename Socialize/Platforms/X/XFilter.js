@@ -27,19 +27,11 @@
     "seguiti",
   ]);
 
-  var FOR_YOU_TAB_LABELS = new Set([
-    "for you",
-    "para você",
-    "para ti",
-    "pour vous",
-    "für dich",
-    "per te",
-  ]);
-
   var AD_LABELS = new Set([
     "ad",
     "promoted",
     "anúncio",
+    "anuncio",
     "promovido",
     "publicidad",
     "promocionado",
@@ -128,6 +120,28 @@
     postMessage({ type: "blocked", category: category, reason: reason || "" });
   }
 
+  function getOwnUserIDFromCookie() {
+    try {
+      var m = (document.cookie || "").match(/twid=u(?:%3D|=)(\d+)/i);
+      return m ? m[1] : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function reportProfilePathIfValid(href) {
+    if (!href) return false;
+    var match = href.match(/^\/([a-zA-Z0-9_]{1,20})\/?$/);
+    if (!match) return false;
+    var slug = match[1].toLowerCase();
+    if (RESERVED_SLUGS.has(slug)) return false;
+    var normalized = "/" + match[1];
+    if (lastReportedProfilePath === normalized) return true;
+    lastReportedProfilePath = normalized;
+    postMessage({ type: "xProfilePath", path: normalized });
+    return true;
+  }
+
   function isAuthContext() {
     var path = (window.location.pathname || "/").toLowerCase();
     for (var i = 0; i < AUTH_PREFIXES.length; i++) {
@@ -160,6 +174,207 @@
     return null;
   }
 
+  // -------------------------------------------------------------------------
+  // Layer 1: Network-Level GraphQL / REST Ad Pruner & Own-Handle Extractor
+  // -------------------------------------------------------------------------
+  function isPromotedEntry(entry) {
+    if (!entry || typeof entry !== "object") return false;
+    var eid = String(entry.entryId || "").toLowerCase();
+    if (
+      eid.indexOf("promoted-tweet-") === 0 ||
+      eid.indexOf("promoted-") === 0 ||
+      eid.indexOf("who-to-follow-") === 0 ||
+      eid.indexOf("who-to-subscribe-") === 0 ||
+      eid.indexOf("tweetdetailrelatedtweets-") === 0
+    ) {
+      return true;
+    }
+    var content = entry.content;
+    if (!content || typeof content !== "object") return false;
+    if (content.itemContent && content.itemContent.promotedMetadata) return true;
+    if (content.content && (content.content.promotedMetadata || content.content.promotion)) return true;
+    if (content.promotedMetadata || content.promotion) return true;
+    return false;
+  }
+
+  function pruneXTimelineJSON(obj) {
+    if (!obj || typeof obj !== "object") return false;
+    var removedCount = 0;
+
+    function walk(node) {
+      if (!node || typeof node !== "object") return;
+
+      if (Array.isArray(node)) {
+        for (var i = 0; i < node.length; i++) {
+          walk(node[i]);
+        }
+        return;
+      }
+
+      // Prune promoted entries from timeline instructions[].entries
+      if (Array.isArray(node.entries)) {
+        var beforeLen = node.entries.length;
+        node.entries = node.entries.filter(function (entry) {
+          if (isPromotedEntry(entry)) {
+            removedCount++;
+            return false;
+          }
+          // Also strip promoted items nested inside conversation modules
+          if (entry && entry.content && Array.isArray(entry.content.items)) {
+            entry.content.items = entry.content.items.filter(function (sub) {
+              var subPromoted =
+                (sub && sub.entryId && String(sub.entryId).toLowerCase().indexOf("promoted") !== -1) ||
+                (sub && sub.item && sub.item.itemContent && sub.item.itemContent.promotedMetadata) ||
+                (sub && sub.item && sub.item.content && sub.item.content.promotion);
+              if (subPromoted) {
+                removedCount++;
+                return false;
+              }
+              return true;
+            });
+          }
+          return true;
+        });
+        if (beforeLen !== node.entries.length) {
+          // Pruned in place
+        }
+      }
+
+      var keys = Object.keys(node);
+      for (var k = 0; k < keys.length; k++) {
+        var val = node[keys[k]];
+        if (val && typeof val === "object") {
+          walk(val);
+        }
+      }
+    }
+
+    walk(obj);
+    if (removedCount > 0) {
+      for (var r = 0; r < removedCount; r++) {
+        reportBlocked("suggested", "Blocked X promoted ad");
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function tryExtractOwnHandleFromJSON(urlStr, text) {
+    if (lastReportedProfilePath || !text) return;
+    try {
+      // 1. Direct account/settings.json response
+      if (urlStr.indexOf("account/settings") !== -1) {
+        var m = text.match(/"screen_name"\s*:\s*"([a-zA-Z0-9_]{1,20})"/);
+        if (m) {
+          reportProfilePathIfValid("/" + m[1]);
+          return;
+        }
+      }
+      // 2. Match our own twid user ID paired with screen_name in Viewer / GraphQL responses
+      var myId = getOwnUserIDFromCookie();
+      if (myId && text.indexOf(myId) !== -1 && text.indexOf("screen_name") !== -1) {
+        var idx = text.indexOf('"' + myId + '"');
+        if (idx !== -1) {
+          var windowSlice = text.slice(idx, idx + 1500);
+          var sm = windowSlice.match(/"screen_name"\s*:\s*"([a-zA-Z0-9_]{1,20})"/);
+          if (sm) {
+            reportProfilePathIfValid("/" + sm[1]);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  function shouldInspectAPIURL(urlStr) {
+    if (!urlStr) return false;
+    return (
+      urlStr.indexOf("/i/api/graphql/") !== -1 ||
+      urlStr.indexOf("/i/api/2/") !== -1 ||
+      urlStr.indexOf("/i/api/1.1/account/settings") !== -1 ||
+      urlStr.indexOf("HomeTimeline") !== -1 ||
+      urlStr.indexOf("HomeLatestTimeline") !== -1 ||
+      urlStr.indexOf("TweetDetail") !== -1 ||
+      urlStr.indexOf("UserTweets") !== -1 ||
+      urlStr.indexOf("Viewer") !== -1
+    );
+  }
+
+  function installNetworkInterceptor() {
+    // Patch fetch
+    if (typeof window.fetch === "function") {
+      var origFetch = window.fetch;
+      window.fetch = function (input, init) {
+        var urlStr = typeof input === "string" ? input : (input && input.url) || "";
+        return origFetch.apply(this, arguments).then(function (response) {
+          if (!shouldInspectAPIURL(urlStr)) return response;
+          try {
+            var cloned = response.clone();
+            return cloned.text().then(function (text) {
+              tryExtractOwnHandleFromJSON(urlStr, text);
+              if (config.hidePromotedAndWhoToFollow && text && text.indexOf("promoted") !== -1) {
+                var parsed = JSON.parse(text);
+                if (pruneXTimelineJSON(parsed)) {
+                  var headers = new Headers(response.headers);
+                  headers.delete("content-length");
+                  return new Response(JSON.stringify(parsed), {
+                    status: response.status,
+                    statusText: response.statusText,
+                    headers: headers,
+                  });
+                }
+              }
+              return response;
+            }).catch(function () {
+              return response;
+            });
+          } catch (_) {
+            return response;
+          }
+        });
+      };
+    }
+
+    // Patch XMLHttpRequest (X web still uses XHR for several GraphQL endpoints!)
+    var origOpen = XMLHttpRequest.prototype.open;
+    var origSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (method, url) {
+      this.__socialiteURL = typeof url === "string" ? url : "";
+      return origOpen.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.send = function () {
+      var xhr = this;
+      var urlStr = xhr.__socialiteURL || "";
+      if (shouldInspectAPIURL(urlStr)) {
+        xhr.addEventListener("readystatechange", function () {
+          if (xhr.readyState !== 4 || xhr.status < 200 || xhr.status >= 300) return;
+          try {
+            var text = xhr.responseText;
+            if (!text || typeof text !== "string") return;
+            tryExtractOwnHandleFromJSON(urlStr, text);
+            if (config.hidePromotedAndWhoToFollow && text.indexOf("promoted") !== -1) {
+              var parsed = JSON.parse(text);
+              if (pruneXTimelineJSON(parsed)) {
+                var cleaned = JSON.stringify(parsed);
+                Object.defineProperty(xhr, "responseText", {
+                  configurable: true,
+                  get: function () { return cleaned; },
+                });
+                Object.defineProperty(xhr, "response", {
+                  configurable: true,
+                  get: function () { return cleaned; },
+                });
+              }
+            }
+          } catch (_) {}
+        });
+      }
+      return origSend.apply(this, arguments);
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Layer 2: SPA History Guard
+  // -------------------------------------------------------------------------
   function installHistoryGuard() {
     var origPush = history.pushState;
     var origReplace = history.replaceState;
@@ -193,9 +408,40 @@
     });
   }
 
+  // -------------------------------------------------------------------------
+  // Layer 3: CSS + DOM Purifier (keeps X's native nav off-screen so SPA clicks work!)
+  // -------------------------------------------------------------------------
   function buildCSS() {
     var rules = [];
     rules.push('[data-socialite-hidden="1"] { display: none !important; }');
+
+    // Keep X's bottom nav bar mounted off-screen (instead of display:none) so we can
+    // trigger X's own React Router links cleanly when switching to Feed / DMs / Profile!
+    rules.push(
+      '[data-socialite-offscreen="1"] {' +
+      '  position: fixed !important;' +
+      '  left: -9999px !important;' +
+      '  bottom: -9999px !important;' +
+      '  opacity: 0 !important;' +
+      '  pointer-events: none !important;' +
+      '  height: 0 !important;' +
+      '  overflow: hidden !important;' +
+      '}'
+    );
+
+    if (config.hidePromotedAndWhoToFollow) {
+      // Modern structural CSS ad killer (language-independent)
+      rules.push(
+        [
+          'div[data-testid="cellInnerDiv"]:has([data-testid="placementTracking"])',
+          'article[data-testid="tweet"]:has([data-testid="placementTracking"])',
+          'div[data-testid="cellInnerDiv"]:has(a[href*="/i/ads"])',
+          'aside[aria-label="Who to follow"]',
+          'aside[aria-label="Quem seguir"]',
+          'aside[aria-label="Subscribe to Premium"]',
+        ].join(", ") + " { display: none !important; }"
+      );
+    }
 
     if (config.blockExploreAndGrok) {
       rules.push(
@@ -219,10 +465,13 @@
 
     if (config.hideXNavBar) {
       rules.push(
-        [
-          '[data-testid="BottomBar"]',
-          'nav[aria-label="Primary"][role="navigation"]',
-        ].join(", ") + " { display: none !important; }"
+        '[data-testid="BottomBar"] {' +
+        '  position: fixed !important;' +
+        '  left: -9999px !important;' +
+        '  bottom: -9999px !important;' +
+        '  opacity: 0 !important;' +
+        '  pointer-events: none !important;' +
+        '}'
       );
     }
 
@@ -262,28 +511,23 @@
     }
   }
 
+  function moveOffscreen(node) {
+    if (!node || node.getAttribute("data-socialite-offscreen") === "1") return;
+    node.setAttribute("data-socialite-offscreen", "1");
+  }
+
   function resetAllHiddenNodes() {
     document.querySelectorAll('[data-socialite-hidden="1"]').forEach(function (el) {
       el.removeAttribute("data-socialite-hidden");
     });
-  }
-
-  function reportProfilePathIfValid(href) {
-    if (!href || lastReportedProfilePath) return false;
-    var match = href.match(/^\/([a-zA-Z0-9_]{1,20})\/?$/);
-    if (!match) return false;
-    var slug = match[1].toLowerCase();
-    if (RESERVED_SLUGS.has(slug)) return false;
-    var normalized = "/" + match[1];
-    lastReportedProfilePath = normalized;
-    postMessage({ type: "xProfilePath", path: normalized });
-    return true;
+    document.querySelectorAll('[data-socialite-offscreen="1"]').forEach(function (el) {
+      el.removeAttribute("data-socialite-offscreen");
+    });
   }
 
   function detectOwnProfile() {
     if (lastReportedProfilePath) return;
 
-    // 1. Direct X testid selectors (desktop/tablet or when side drawer is open)
     var profileLink = document.querySelector(
       'a[data-testid="AppTabBar_Profile_Link"], a[data-testid="DashButton_ProfileIcon_Link"], a[aria-label="Profile"], a[aria-label="Perfil"]'
     );
@@ -291,11 +535,15 @@
       return;
     }
 
-    // 2. Read own user ID from twid cookie and look up screen_name in window.__INITIAL_STATE__
     try {
-      var twidMatch = (document.cookie || "").match(/twid=u(?:%3D|=)(\d+)/i);
-      var myId = twidMatch ? twidMatch[1] : null;
-      if (myId && window.__INITIAL_STATE__ && window.__INITIAL_STATE__.entities && window.__INITIAL_STATE__.entities.users && window.__INITIAL_STATE__.entities.users.entities) {
+      var myId = getOwnUserIDFromCookie();
+      if (
+        myId &&
+        window.__INITIAL_STATE__ &&
+        window.__INITIAL_STATE__.entities &&
+        window.__INITIAL_STATE__.entities.users &&
+        window.__INITIAL_STATE__.entities.users.entities
+      ) {
         var me = window.__INITIAL_STATE__.entities.users.entities[myId];
         if (me && me.screen_name && reportProfilePathIfValid("/" + me.screen_name)) {
           return;
@@ -303,19 +551,13 @@
       }
     } catch (_) {}
 
-    // 3. Fallback: parse embedded JSON scripts matching viewer / own screen_name
     try {
       var scripts = document.querySelectorAll("script");
       for (var i = 0; i < scripts.length; i++) {
         var txt = scripts[i].textContent || "";
         if (txt.indexOf('"screen_name"') === -1) continue;
-        if (txt.indexOf("twid") === -1 && txt.indexOf("__INITIAL_STATE__") === -1 && txt.indexOf("session") === -1) {
-          continue;
-        }
-        var m = txt.match(/"screen_name"\s*:\s*"([a-zA-Z0-9_]{1,20})"/);
-        if (m && reportProfilePathIfValid("/" + m[1])) {
-          return;
-        }
+        tryExtractOwnHandleFromJSON("inline", txt);
+        if (lastReportedProfilePath) return;
       }
     } catch (_) {}
   }
@@ -331,10 +573,11 @@
     return false;
   }
 
-  function activateTab(tab) {
+  function activateElement(el) {
+    if (!el) return;
     try {
-      tab.click();
-      tab.dispatchEvent(
+      el.click();
+      el.dispatchEvent(
         new MouseEvent("click", { bubbles: true, cancelable: true, view: window })
       );
     } catch (_) {}
@@ -359,9 +602,8 @@
 
       if (!followingTab) return;
 
-      // 1. Switch to Following if it's not currently selected (retry until React hydration accepts it).
       if (followingTab.getAttribute("aria-selected") !== "true") {
-        activateTab(followingTab);
+        activateElement(followingTab);
         scheduleFollowingRetry();
       } else if (followingRetryTimer !== null) {
         clearInterval(followingRetryTimer);
@@ -369,11 +611,10 @@
         followingRetryAttempts = 0;
       }
 
-      // 2. Hide EVERY other tab in this tablist (For you + all extra Lists/Communities/pinned tabs).
+      // Hide EVERY non-Following tab (For you + all Lists/Communities/extra tabs)
       tabs.forEach(function (tab) {
         if (tab === followingTab) return;
         var wrapper = tab.closest('[role="presentation"]') || tab.parentElement || tab;
-        // Make sure we never hide a container holding the Following tab itself.
         if (wrapper && !wrapper.contains(followingTab)) {
           hideNode(wrapper, "suggested", "Hid non-Following X tab");
         } else {
@@ -388,7 +629,7 @@
     followingRetryAttempts = 0;
     followingRetryTimer = setInterval(function () {
       followingRetryAttempts++;
-      if (followingRetryAttempts > 20) {
+      if (followingRetryAttempts > 24) {
         clearInterval(followingRetryTimer);
         followingRetryTimer = null;
         return;
@@ -406,12 +647,12 @@
             clearInterval(followingRetryTimer);
             followingRetryTimer = null;
           } else {
-            activateTab(tabs[i]);
+            activateElement(tabs[i]);
           }
           break;
         }
       }
-    }, 350);
+    }, 300);
   }
 
   function hideXBottomBarFallback() {
@@ -419,19 +660,18 @@
     var path = (window.location.pathname || "/").toLowerCase();
     if (path.indexOf("/compose") === 0) return;
 
-    // X mobile web renders its fixed bottom tab bar with Home/Search/Grok/Notifications/Messages links.
     var navs = document.querySelectorAll('nav, div[role="navigation"], div[style*="position: fixed"]');
     navs.forEach(function (el) {
-      if (el.getAttribute("data-socialite-hidden") === "1") return;
+      if (el.getAttribute("data-socialite-offscreen") === "1") return;
       if (el.querySelector("main, article, textarea, [contenteditable='true']")) return;
       var hasCoreLinks =
         el.querySelector('a[href="/home"]') &&
-        el.querySelector('a[href="/messages"], a[href="/explore"], a[href="/notifications"]');
+        el.querySelector('a[href="/messages"], a[href="/i/chat"], a[href="/explore"], a[href="/notifications"]');
       if (!hasCoreLinks) return;
 
       var rect = el.getBoundingClientRect();
       if (rect.height >= 36 && rect.height <= 96 && rect.bottom >= window.innerHeight - 100) {
-        hideNode(el);
+        moveOffscreen(el);
       }
     });
   }
@@ -439,17 +679,24 @@
   function hidePromotedAndSuggestions() {
     if (!config.hidePromotedAndWhoToFollow) return;
 
-    // 1. Hide Promoted / Ad tweets in the timeline
+    // 1. Structural & label-based Promoted/Ad tweet hiding
     var tweets = document.querySelectorAll('article[data-testid="tweet"]');
     tweets.forEach(function (tweet) {
-      if (tweet.getAttribute("data-socialite-hidden") === "1") return;
+      var cell = tweet.closest('[data-testid="cellInnerDiv"]') || tweet;
+      if (cell.getAttribute("data-socialite-hidden") === "1") return;
+
+      // Check placementTracking inside tweet or cell
+      if (cell.querySelector('[data-testid="placementTracking"], a[href*="/i/ads"]')) {
+        hideNode(cell, "suggested", "Hid X ad");
+        return;
+      }
+
+      // Check metadata spans outside tweetText
       var spans = tweet.querySelectorAll("span");
       for (var i = 0; i < spans.length; i++) {
+        if (spans[i].closest('[data-testid="tweetText"]')) continue;
         var txt = (spans[i].textContent || "").trim().toLowerCase();
         if (AD_LABELS.has(txt)) {
-          // Ensure it's a small metadata badge, not inside tweetText body.
-          if (spans[i].closest('[data-testid="tweetText"]')) continue;
-          var cell = tweet.closest('[data-testid="cellInnerDiv"]') || tweet;
           hideNode(cell, "suggested", "Hid X ad");
           return;
         }
@@ -489,13 +736,97 @@
     });
   }
 
+  // -------------------------------------------------------------------------
+  // Native SPA Navigation Bridge (called by Socialize's Liquid Glass bottom bar!)
+  // Uses X's OWN mounted React Router links so DMs (/i/chat or /messages),
+  // Home, and Profile switch in ~30ms without triggering mobile web bounces!
+  // -------------------------------------------------------------------------
+  function openProfileViaDrawer() {
+    var avatarBtn = document.querySelector(
+      '[data-testid="DashButton_ProfileIcon_Button"], button[aria-label*="Account" i], button[aria-label*="Conta" i]'
+    );
+    if (!avatarBtn) return false;
+    activateElement(avatarBtn);
+
+    var attempts = 0;
+    var poll = setInterval(function () {
+      attempts++;
+      var drawer = document.querySelector('[data-testid="drawer"], [role="dialog"], nav[aria-label]');
+      if (drawer) {
+        var links = drawer.querySelectorAll('a[href^="/"]');
+        for (var i = 0; i < links.length; i++) {
+          var href = links[i].getAttribute("href") || "";
+          if (reportProfilePathIfValid(href)) {
+            clearInterval(poll);
+            activateElement(links[i]);
+            return;
+          }
+        }
+      }
+      if (attempts > 15) {
+        clearInterval(poll);
+      }
+    }, 100);
+    return true;
+  }
+
+  window.__SOCIALITE_X_NAVIGATE__ = function (section, knownProfilePath) {
+    if (knownProfilePath) {
+      reportProfilePathIfValid(knownProfilePath);
+    }
+
+    if (section === "feed") {
+      var homeLink = document.querySelector(
+        'a[data-testid="AppTabBar_Home_Link"], a[href="/home"]'
+      );
+      if (homeLink) {
+        activateElement(homeLink);
+      } else {
+        window.location.href = "https://x.com/home";
+      }
+      setTimeout(enforceFollowingTab, 120);
+      return;
+    }
+
+    if (section === "dms") {
+      // Prefer X's own live React Router DM / Chat link (handles both /i/chat and /messages!)
+      var dmLink = document.querySelector(
+        'a[data-testid="AppTabBar_DirectMessage_Link"], a[href="/i/chat"], a[href="/messages"], a[aria-label*="Direct Message" i], a[aria-label*="Mensagen" i], a[aria-label="Chat"]'
+      );
+      if (dmLink) {
+        activateElement(dmLink);
+      } else {
+        window.location.href = "https://x.com/i/chat";
+      }
+      return;
+    }
+
+    if (section === "profile") {
+      var profileLink = document.querySelector(
+        'a[data-testid="AppTabBar_Profile_Link"], a[data-testid="DashButton_ProfileIcon_Link"]'
+      );
+      if (profileLink) {
+        activateElement(profileLink);
+        return;
+      }
+      var targetPath = lastReportedProfilePath || knownProfilePath;
+      if (targetPath) {
+        window.location.href = "https://x.com" + targetPath;
+        return;
+      }
+      // Fallback on mobile X: tap the top-left profile drawer button and click the user's real profile link!
+      openProfileViaDrawer();
+    }
+  };
+
   function cleanDOM() {
     cleanTimer = null;
     if (isCleaning) return;
     isCleaning = true;
     try {
-      var metas = document.querySelectorAll('meta[name="apple-itunes-app"]');
-      metas.forEach(function (m) { m.remove(); });
+      document.querySelectorAll('meta[name="apple-itunes-app"]').forEach(function (m) {
+        m.remove();
+      });
       applyStyle();
 
       if (isAuthContext()) return;
@@ -522,6 +853,7 @@
     cleanDOM();
   };
 
+  installNetworkInterceptor();
   installHistoryGuard();
 
   if (document.readyState === "loading") {
