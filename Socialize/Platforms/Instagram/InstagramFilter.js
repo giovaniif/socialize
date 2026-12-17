@@ -1,5 +1,6 @@
 (function () {
   "use strict";
+  if (!/(^|\.)instagram\.com$/i.test(location.hostname)) return;
 
   if (window.__SOCIALITE_INSTALLED__) {
     return;
@@ -205,6 +206,7 @@
           }
         }
         var result = origFn.apply(this, arguments);
+        fullScan = true;
         scheduleClean();
         return result;
       };
@@ -226,6 +228,7 @@
         window.location.replace(fallback);
         return;
       }
+      fullScan = true;
       scheduleClean();
     });
   }
@@ -244,6 +247,10 @@
   // -------------------------------------------------------------------------
   function buildCSS() {
     var rules = [];
+    if (config.mode === "stories") {
+      rules.push("html[data-socialite-tray], html[data-socialite-tray] body, html[data-socialite-tray] body > div:first-child { height: 100% !important; min-height: 0 !important; overflow: clip !important; }");
+      rules.push("html[data-socialite-tray] main { max-height: calc(100vh - 44px) !important; min-height: 0 !important; overflow: clip !important; }");
+    }
 
     rules.push('[data-socialite-hidden="1"] { display: none !important; }');
 
@@ -417,6 +424,7 @@
     }
   }
 
+  var checkedViewer = false;
   function detectOwnProfileFallback() {
     if (lastReportedProfilePath) return;
     // 1. Check for own profile avatar link in non-article navigation chrome.
@@ -431,6 +439,8 @@
       }
     }
 
+    if (checkedViewer || document.readyState === "loading") return;
+    checkedViewer = true;
     // 2. Fallback: parse Instagram's embedded PolarisViewer / viewer JSON in inline scripts.
     try {
       var scripts = document.querySelectorAll('script[type="application/json"]');
@@ -480,7 +490,6 @@
 
     function maybeHideBar(el) {
       if (!el) return false;
-      extractProfilePathFromContainer(el);
       if (el.getAttribute("data-socialite-hidden") === "1") return false;
       if (el.querySelector("main, article, textarea, [contenteditable='true']")) {
         return false;
@@ -491,6 +500,7 @@
           'a[href*="/direct/"], a[href*="/explore/"], a[href*="/reels/"], svg[aria-label="Direct"], svg[aria-label="Messenger"], svg[aria-label="Reels"]'
         );
       if (!hasMultipleCoreLinks) return false;
+      extractProfilePathFromContainer(el);
 
       var rect = el.getBoundingClientRect();
       var isFullWidthBar =
@@ -535,7 +545,7 @@
 
     // 1. Hide standalone "Open Instagram" / "Open App" CTA buttons cleanly
     //    without hiding sibling "Log In or Sign Up" links.
-    var buttons = document.querySelectorAll('a, button, div[role="button"]');
+    var buttons = dirtyCards('a, button, div[role="button"]');
     buttons.forEach(function (btn) {
       if (btn.getAttribute("data-socialite-hidden") === "1") return;
       var label = (btn.textContent || "").trim().toLowerCase();
@@ -559,7 +569,7 @@
         return;
       }
 
-      var text = (el.innerText || "").toLowerCase();
+      var text = (el.textContent || "").toLowerCase();
       if (!text || text.length > 350) return;
 
       for (var i = 0; i < APP_BANNER_PHRASES.length; i++) {
@@ -589,7 +599,7 @@
   function articleContainsSuggestedText(article) {
     // Check header & small caption spans first to avoid false positives in user captions.
     var header = article.querySelector("header");
-    var topText = header ? (header.innerText || "").toLowerCase() : "";
+    var topText = header ? (header.textContent || "").toLowerCase() : "";
     for (var i = 0; i < SUGGESTED_PHRASES.length; i++) {
       if (topText.indexOf(SUGGESTED_PHRASES[i]) !== -1) {
         return true;
@@ -625,44 +635,17 @@
   function hideFollowingTopHeader() {
     // Because our unified Feed puts Instagram's header + Stories tray directly above
     // the Following feed, hide the duplicate "< Following + ♡" header inside the Following WebView.
-    var topCandidates = document.querySelectorAll("header, div, nav");
-    for (var i = 0; i < topCandidates.length; i++) {
-      var el = topCandidates[i];
-      if (el.getAttribute("data-socialite-hidden") === "1") continue;
-      if (el.querySelector("article, main")) continue;
-
+    document.querySelectorAll("header:not([data-socialite-hidden]), [role=banner]:not([data-socialite-hidden])").forEach(function (el) {
+      var heading = el.querySelector("h1, [role=heading]");
+      if (!heading || el.closest("article, [role=dialog]")) return;
+      var position = getComputedStyle(el).position;
+      if (position !== "fixed" && position !== "sticky") return;
       var rect = el.getBoundingClientRect();
-      if (rect.top < -4 || rect.top > 16 || rect.height < 36 || rect.height > 72) {
-        continue;
-      }
-      if (rect.width < window.innerWidth * 0.85) continue;
-
-      var text = (el.innerText || "").trim().toLowerCase();
-      var hasFollowingTitle =
-        text === "following" ||
-        text === "seguindo" ||
-        text === "siguiendo" ||
-        text.indexOf("following") === 0 ||
-        text.indexOf("seguindo") === 0;
-      var style = window.getComputedStyle(el);
-      var isTopBar =
-        style.position === "fixed" ||
-        style.position === "sticky" ||
-        el.tagName === "HEADER";
-
-      if (hasFollowingTitle && isTopBar) {
-        hideNode(el);
-        // Collapse any sibling spacer reserving height for the hidden fixed header.
-        var next = el.nextElementSibling;
-        if (next && !next.querySelector("article")) {
-          var nextRect = next.getBoundingClientRect();
-          if (nextRect.height >= 24 && nextRect.height <= 90 && (next.innerText || "").trim() === "") {
-            hideNode(next);
-          }
-        }
-        break;
-      }
-    }
+      if (rect.top > 16 || rect.height > 80 || rect.width < innerWidth * 0.8) return;
+      hideNode(el);
+      var next = el.nextElementSibling;
+      if (next && !next.childElementCount && !next.textContent.trim() && next.offsetHeight <= 90) hideNode(next);
+    });
   }
 
   function collapseFollowingTopGap() {
@@ -695,7 +678,7 @@
       var prev = cur.previousElementSibling;
       if (prev && prev.getAttribute("data-socialite-hidden") !== "1" && !prev.querySelector("article, img")) {
         var pr = prev.getBoundingClientRect();
-        if (pr.height >= 24 && pr.height <= 90 && (prev.innerText || "").trim() === "") {
+        if (pr.height >= 24 && pr.height <= 90 && (prev.textContent || "").trim() === "") {
           hideNode(prev);
         }
       }
@@ -719,9 +702,9 @@
     if (path !== "/") return;
 
     hideFollowingTopHeader();
-    collapseFollowingTopGap();
+    if (window.scrollY <= 12) collapseFollowingTopGap();
 
-    var articles = document.querySelectorAll("article");
+    var articles = dirtyCards("article");
     articles.forEach(function (article) {
       if (article.getAttribute("data-socialite-hidden") === "1") return;
 
@@ -750,7 +733,7 @@
 
     // Hide standalone "Suggested Posts" / "Suggested for you" divider blocks below chronological posts.
     if (config.hideSuggestedAndAds) {
-      var headings = document.querySelectorAll("main span, main h3, main h4");
+      var headings = dirtyCards("main span, main h3, main h4");
       headings.forEach(function (el) {
         var txt = (el.textContent || "").trim().toLowerCase();
         if (
@@ -769,17 +752,51 @@
     }
   }
 
+  // A history change can precede the next React commit by several frames.
+  // Wait for the actual destination, including the compact tray styles on back.
+  if (config.mode === "stories") {
+    window.__SOCIALITE_WAIT_FOR_NOTIFICATIONS_TRANSITION__ = function (opening) {
+      return new Promise(function (resolve) {
+        var deadline = performance.now() + 1400;
+        function ready() {
+          var tray = document.documentElement.hasAttribute("data-socialite-tray");
+          var heart = document.querySelector('header a[href^="/notifications"]');
+          if (!opening) {
+            return location.pathname === "/" && tray && heart && document.querySelector("main canvas, main [role=button] img");
+          }
+          if (!location.pathname.startsWith("/notifications") || tray || heart) return false;
+          var main = document.querySelector("main");
+          return document.querySelector("header h1") && main &&
+            (main.querySelector("img") || main.textContent.trim().length > 0);
+        }
+        function check() {
+          if (performance.now() > deadline) return resolve(false);
+          if (!ready()) return requestAnimationFrame(check);
+          requestAnimationFrame(function () {
+            if (ready()) resolve(true);
+            else check();
+          });
+        }
+        requestAnimationFrame(check);
+      });
+    };
+  }
+
   function cleanStoriesOnlyView() {
     var path = (window.location.pathname || "/").toLowerCase();
 
     // Detect if Instagram opened an in-page dialog (e.g. Create Post / Notifications / Menu)
-    var hasDialog = document.querySelector('[role="dialog"]') !== null;
+    var hasDialog = Array.from(document.querySelectorAll('[role="dialog"]')).some(function (el) {
+      return !el.closest('[data-socialite-hidden]') && el.getClientRects().length > 0;
+    });
     if (hasDialog !== lastReportedOverlay) {
       lastReportedOverlay = hasDialog;
       postMessage({ type: "storiesOverlay", open: hasDialog });
     }
 
     // Only strip the feed when on home ("/") with no full-screen modal open.
+    if (!document.body) return;
+    document.documentElement.toggleAttribute("data-socialite-tray", path === "/" && !hasDialog);
     if (path !== "/" || hasDialog) {
       document.documentElement.style.overflow = "";
       document.body.style.overflow = "";
@@ -788,6 +805,7 @@
       return;
     }
 
+    if (window.scrollY !== 0) window.scrollTo(0, 0);
     document.documentElement.style.overflow = "hidden";
     document.body.style.overflow = "hidden";
     document.documentElement.style.height = "100%";
@@ -803,49 +821,26 @@
     });
 
     // Also hide "Suggested for you" / feed promo sections below stories.
-    var feedDividers = main.querySelectorAll("div");
-    feedDividers.forEach(function (div) {
-      if (div.getAttribute("data-socialite-hidden") === "1") return;
-      if (
-        div.querySelector(
-          'button[aria-label*="Story" i], button[aria-label*="História" i], canvas, a[href*="/stories/"]'
-        )
-      ) {
-        return;
-      }
-      var text = (div.innerText || "").trim().toLowerCase();
-      if (
-        text === "suggested for you" ||
-        text === "suggested posts" ||
-        text === "sugestões para você" ||
-        text === "publicações sugeridas"
-      ) {
-        hideNode(div);
+    dirtyCards("main span, main h3, main h4").forEach(function (heading) {
+      if (heading.closest("article")) return;
+      var text = (heading.textContent || "").trim().toLowerCase();
+      if (["suggested for you", "suggested posts", "sugestões para você", "publicações sugeridas"].includes(text)) {
+        hideNode(heading);
       }
     });
 
-    // Hide any bottom-anchored fixed banner/toast (e.g. cookie/app/nav bar with "×")
-    // that would overlap the Story circles inside the compact Stories strip.
-    var allDivs = document.querySelectorAll("body div, body section");
-    for (var f = 0; f < allDivs.length; f++) {
-      var candidate = allDivs[f];
-      if (candidate.getAttribute("data-socialite-hidden") === "1") continue;
-      if (
-        candidate.querySelector(
-          'button[aria-label*="Story" i], button[aria-label*="História" i], canvas, main, article'
-        )
-      ) {
-        continue;
-      }
-      var cs = window.getComputedStyle(candidate);
-      if (cs.position === "fixed") {
-        var r = candidate.getBoundingClientRect();
-        // Keep only the top Instagram header (top <= 10); hide any fixed overlay below it.
-        if (r.top > 40 && r.height > 12 && r.height < 120) {
-          hideNode(candidate);
-        }
-      }
-    }
+    // Check just the fixed ancestors actually covering the bottom of the tray.
+    var overlays = new Set();
+    [8, 32, 60, 80].forEach(function (offset) {
+      document.elementsFromPoint(window.innerWidth / 2, window.innerHeight - offset)
+        .forEach(function (el) { overlays.add(el); });
+    });
+    overlays.forEach(function (el) {
+      if (el.tagName !== "DIV" && el.tagName !== "SECTION") return;
+      if (getComputedStyle(el).position !== "fixed" || el.querySelector("canvas, main, article, input, textarea")) return;
+      var rect = el.getBoundingClientRect();
+      if (rect.top > 40 && rect.height > 12 && rect.height < 120) hideNode(el);
+    });
 
     // Measure the exact bottom of the Stories tray (including usernames below the rings).
     var storyItem = main.querySelector(
@@ -853,12 +848,12 @@
     );
     if (storyItem) {
       var trayContainer =
-        storyItem.closest('div[role="menu"]') ||
-        storyItem.closest("ul") ||
-        storyItem.closest("section") ||
+        storyItem.closest('button, [role="button"], li') ||
         storyItem.parentElement;
       if (trayContainer) {
-        var bottom = Math.ceil(trayContainer.getBoundingClientRect().bottom) + 14;
+        // A section often includes the "caught up" footer. Measuring it
+        // also creates a feedback loop when the native viewport resizes.
+        var bottom = Math.ceil(trayContainer.getBoundingClientRect().bottom) + 8;
         if (bottom >= 145 && bottom <= 230 && Math.abs(bottom - lastReportedStoriesHeight) >= 3) {
           lastReportedStoriesHeight = bottom;
           postMessage({ type: "storiesHeight", height: bottom });
@@ -868,7 +863,13 @@
   }
 
   function enforceSingleDMReelLock() {
-    if (!config.allowSingleDMReel || config.mode !== "dms") return;
+    if (window.__SOCIALITE_REEL_LOCK__ && (!config.allowSingleDMReel || !location.pathname.startsWith("/reel/"))) {
+      document.documentElement.style.overflow = "";
+      document.body.style.overflow = "";
+      window.removeEventListener("touchmove", window.__SOCIALITE_REEL_LOCK__);
+      window.__SOCIALITE_REEL_LOCK__ = null;
+    }
+    if (!config.allowSingleDMReel || config.mode !== "dms" || !document.body) return;
     var path = (window.location.pathname || "/").toLowerCase();
     if (path.indexOf("/reel/") !== 0) return;
 
@@ -876,23 +877,33 @@
     document.documentElement.style.overflow = "hidden";
     document.body.style.overflow = "hidden";
     if (!window.__SOCIALITE_REEL_LOCK__) {
-      window.__SOCIALITE_REEL_LOCK__ = true;
-      window.addEventListener(
-        "touchmove",
-        function (e) {
-          var currentPath = (window.location.pathname || "").toLowerCase();
-          if (currentPath.indexOf("/reel/") === 0) {
-            e.preventDefault();
-          }
-        },
-        { passive: false }
-      );
+      window.__SOCIALITE_REEL_LOCK__ = function (event) {
+        if (location.pathname.startsWith("/reel/")) event.preventDefault();
+      };
+      window.addEventListener("touchmove", window.__SOCIALITE_REEL_LOCK__, { passive: false });
     }
   }
 
+  var active = true;
+  var fullScan = true;
+  var dirty = new Set();
+
+  function dirtyCards(selector) {
+    if (fullScan) return document.querySelectorAll(selector);
+    var cards = new Set();
+    dirty.forEach(function (el) {
+      if (!el.isConnected) return;
+      var parent = el.closest(selector);
+      if (parent) cards.add(parent);
+      el.querySelectorAll(selector).forEach(function (item) { cards.add(item); });
+    });
+    return cards;
+  }
+
   function cleanDOM() {
+    if (cleanTimer !== null) clearTimeout(cleanTimer);
     cleanTimer = null;
-    if (isCleaning) return;
+    if (!active || isCleaning) return;
     isCleaning = true;
     try {
       removeSmartBannerMeta();
@@ -902,6 +913,12 @@
         return;
       }
 
+      if (inThread()) {
+        // Do not traverse the message history on each new bubble, typing
+        // indicator, receipt or image load. Route guards and CSS stay active.
+        enforceSingleDMReelLock();
+        return;
+      }
       hideInstagramBottomNav();
       detectOwnProfileFallback();
       hideAppNagBanners();
@@ -914,19 +931,22 @@
         enforceSingleDMReelLock();
       }
     } finally {
+      dirty.clear();
+      fullScan = false;
       isCleaning = false;
     }
   }
 
   function scheduleClean() {
-    if (isCleaning || cleanTimer !== null) return;
-    cleanTimer = setTimeout(cleanDOM, 160);
+    if (!active || isCleaning || cleanTimer !== null) return;
+    cleanTimer = setTimeout(cleanDOM, 64);
   }
 
   // Expose live config update hook for SwiftUI Settings toggles.
   window.__SOCIALITE_UPDATE_CONFIG__ = function (nextConfig) {
     config = Object.assign(config, nextConfig || {});
     lastAppliedCSS = null;
+    fullScan = true;
     resetAllHiddenNodes();
     cleanDOM();
   };
@@ -939,26 +959,44 @@
     cleanDOM();
   }
 
-  var observer = new MutationObserver(function (mutations) {
-    if (isCleaning) return;
-    for (var i = 0; i < mutations.length; i++) {
-      var target = mutations[i].target;
-      if (target && target.id === STYLE_ID) {
-        continue;
-      }
-      scheduleClean();
-      return;
-    }
-  });
-  function attachObserver() {
-    if (document.documentElement) {
-      observer.observe(document.documentElement, {
-        childList: true,
-        subtree: true,
-      });
-    } else {
-      setTimeout(attachObserver, 50);
-    }
+  function inThread() {
+    return config.mode === "dms" && location.pathname.startsWith("/direct/t/");
   }
+
+  var observer = new MutationObserver(function (mutations) {
+    if (!active || inThread()) return;
+    for (var change of mutations) {
+      if (change.target.id === STYLE_ID) continue;
+      if (change.type === "attributes") dirty.add(change.target);
+      for (var node of change.addedNodes) {
+        if (node.nodeType === 1) dirty.add(node);
+        else if (node.parentElement) dirty.add(node.parentElement);
+      }
+    }
+    scheduleClean();
+  });
+
+  function attachObserver() {
+    if (!active) return;
+    if (!document.documentElement) { setTimeout(attachObserver, 50); return; }
+    observer.observe(document.documentElement, {
+      childList: true, subtree: true
+    });
+  }
+
+  window.__SOCIALITE_VISIBLE__ = function (visible) {
+    if (visible === active) return;
+    active = visible;
+    if (!active) {
+      observer.disconnect();
+      dirty.clear();
+      clearTimeout(cleanTimer);
+      cleanTimer = null;
+    } else {
+      fullScan = true;
+      attachObserver();
+      scheduleClean();
+    }
+  };
   attachObserver();
 })();

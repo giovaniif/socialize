@@ -12,6 +12,20 @@ struct FilterScriptConfig: Encodable, Equatable {
     let allowSingleDMReel: Bool
 }
 
+enum RepostLimit: Int, CaseIterable, Identifiable {
+    case all = -1, none = 0, best = 1, two = 2
+
+    var id: Int { rawValue }
+    var title: String {
+        switch self {
+        case .all: "All"
+        case .none: "None"
+        case .best: "Top 1"
+        case .two: "Top 2"
+        }
+    }
+}
+
 /// JSON payload serialized into XFilter.js for live DOM/SPA filtering.
 struct XFilterScriptConfig: Encodable, Equatable {
     let mode: String
@@ -20,6 +34,7 @@ struct XFilterScriptConfig: Encodable, Equatable {
     let hidePromotedAndWhoToFollow: Bool
     let hideAppBanners: Bool
     let hideXNavBar: Bool
+    let repostLimit: Int
 }
 
 enum BlockedCategory: String {
@@ -46,6 +61,7 @@ final class FilterSettings: ObservableObject {
         static let totalVideosHidden = "socialite.stats.videosHidden"
         static let totalNavigationsBlocked = "socialite.stats.navigationsBlocked"
         // X (Twitter) settings
+        static let xRepostLimit = "socialize.x.repostLimit"
         static let xForceFollowingOnly = "socialite.x.forceFollowingOnly"
         static let xBlockExploreAndGrok = "socialite.x.blockExploreAndGrok"
         static let xHidePromotedAndWhoToFollow = "socialite.x.hidePromotedAndWhoToFollow"
@@ -85,6 +101,10 @@ final class FilterSettings: ObservableObject {
     }
 
     // X (Twitter) filters
+    @Published var xRepostLimit: RepostLimit {
+        didSet { defaults.set(xRepostLimit.rawValue, forKey: Keys.xRepostLimit) }
+    }
+
     @Published var xForceFollowingOnly: Bool {
         didSet { defaults.set(xForceFollowingOnly, forKey: Keys.xForceFollowingOnly) }
     }
@@ -128,6 +148,8 @@ final class FilterSettings: ObservableObject {
         self.allowSingleDMReel = defaults.object(forKey: Keys.allowSingleDMReel) as? Bool ?? false
         self.useDesktopUAForDMs = defaults.object(forKey: Keys.useDesktopUAForDMs) as? Bool ?? false
 
+        self.xRepostLimit = (defaults.object(forKey: Keys.xRepostLimit) as? Int)
+            .flatMap(RepostLimit.init(rawValue:)) ?? .best
         self.xForceFollowingOnly = defaults.object(forKey: Keys.xForceFollowingOnly) as? Bool ?? true
         self.xBlockExploreAndGrok = defaults.object(forKey: Keys.xBlockExploreAndGrok) as? Bool ?? true
         self.xHidePromotedAndWhoToFollow = defaults.object(forKey: Keys.xHidePromotedAndWhoToFollow) as? Bool ?? true
@@ -175,7 +197,8 @@ final class FilterSettings: ObservableObject {
             blockExploreAndGrok: xBlockExploreAndGrok,
             hidePromotedAndWhoToFollow: xHidePromotedAndWhoToFollow,
             hideAppBanners: xHideAppBanners,
-            hideXNavBar: xHideXNavBar
+            hideXNavBar: xHideXNavBar,
+            repostLimit: xRepostLimit.rawValue
         )
     }
 
@@ -227,6 +250,7 @@ final class FilterSettings: ObservableObject {
         hideInstagramNavBar = true
         allowSingleDMReel = false
         useDesktopUAForDMs = false
+        xRepostLimit = .best
         xForceFollowingOnly = true
         xBlockExploreAndGrok = true
         xHidePromotedAndWhoToFollow = true

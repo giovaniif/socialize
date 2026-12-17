@@ -8,9 +8,9 @@ struct ContentView: View {
 
     @State private var instagramSection: AppSection = .feed
     @State private var xSection: AppSection = .feed
-    @State private var xPlatformMounted = false
-    @State private var igDMsMounted = false
-    @State private var igProfileMounted = false
+    @State private var mountedInstagram: Set<InstagramTab> = []
+    @State private var mountedX: Set<XTab> = []
+    @State private var showingControls = false
     @Namespace private var tabHighlightNamespace
 
     private var activePlatform: SocialPlatformID {
@@ -21,103 +21,62 @@ struct ContentView: View {
         activePlatform == .instagram ? instagramSection : xSection
     }
 
+    private var instagramTab: InstagramTab? {
+        switch instagramSection {
+        case .feed: .following
+        case .dms: .dms
+        case .profile: .profile
+        case .controls: nil
+        }
+    }
+
+    private var xTab: XTab? {
+        switch xSection {
+        case .feed: .following
+        case .dms: .dms
+        case .profile: .profile
+        case .controls: nil
+        }
+    }
+
     private func setActiveSection(_ section: AppSection) {
         if activePlatform == .instagram {
             instagramSection = section
-            instagramStore.isNavBarCompact = false
-            switch section {
-            case .feed:
-                instagramStore.selectedTab = .following
-            case .dms:
-                igDMsMounted = true
-                instagramStore.selectedTab = .dms
-            case .profile:
-                igProfileMounted = true
-                instagramStore.selectedTab = .profile
-            case .controls:
-                break
-            }
         } else {
             xSection = section
-            xStore.isNavBarCompact = false
-            switch section {
-            case .feed:
-                xStore.navigate(to: .following)
-            case .dms:
-                xStore.navigate(to: .dms)
-            case .profile:
-                xStore.navigate(to: .profile)
-            case .controls:
-                break
-            }
         }
+    }
+
+    private var inInstagramThread: Bool {
+        instagramStore.currentPathByTab[.dms]?.hasPrefix("/direct/t/") == true
     }
 
     private var activeToast: String? {
         activePlatform == .instagram ? instagramStore.toastMessage : xStore.toastMessage
     }
 
-    private var isNavBarCompact: Bool {
-        guard activeSection != .controls else { return false }
-        if activePlatform == .instagram {
-            return instagramStore.isAuthenticated && instagramStore.isNavBarCompact
-        } else {
-            return xStore.isAuthenticated && xStore.isNavBarCompact
-        }
-    }
-
     private var shouldHideFloatingBar: Bool {
         if activePlatform == .instagram {
-            if !instagramStore.isAuthenticated { return false }
-            if instagramSection == .feed && instagramStore.isStoriesExpanded {
-                let path = instagramStore.currentPathByTab[.stories] ?? ""
-                if path.hasPrefix("/stories/") || instagramStore.storiesOverlayOpen {
-                    return true
-                }
-            }
-            if instagramSection == .dms {
-                let path = instagramStore.currentPathByTab[.dms] ?? ""
-                return path.hasPrefix("/direct/t/")
-            }
-            if instagramSection == .profile {
-                let path = instagramStore.currentPathByTab[.profile] ?? ""
-                return path.hasPrefix("/stories/")
-            }
-            return false
-        } else {
-            if xStore.activeLoginPopup != nil { return true }
-            if !xStore.isAuthenticated { return false }
-            return xStore.isImmersivePath(xStore.currentPath)
+            guard instagramStore.isAuthenticated, let tab = instagramTab else { return false }
+            let path = instagramStore.currentPathByTab[tab] ?? ""
+            return path.hasPrefix("/direct/t/") || path.hasPrefix("/stories/") ||
+                (tab == .following && instagramStore.isStoriesExpanded &&
+                 (instagramStore.storiesOverlayOpen || instagramStore.currentPathByTab[.stories]?.hasPrefix("/stories/") == true))
         }
+        if xStore.activeLoginPopup != nil { return true }
+        guard xStore.isAuthenticated, let tab = xTab else { return false }
+        return XWebViewStore.isImmersivePath(xStore.paths[tab] ?? "")
     }
 
     var body: some View {
         ZStack {
-            // Instagram surface (kept alive when switching to X for 0ms return)
-            instagramPlatformView
-                .opacity(activePlatform == .instagram ? 1 : 0)
-                .allowsHitTesting(activePlatform == .instagram)
-                .zIndex(activePlatform == .instagram ? 1 : 0)
-
-            // X surface (lazily mounted on first visit so X's login flow_token is always fresh)
-            if xPlatformMounted || activePlatform == .x || xStore.isAuthenticated {
-                xPlatformView
-                    .opacity(activePlatform == .x ? 1 : 0)
-                    .allowsHitTesting(activePlatform == .x)
-                    .zIndex(activePlatform == .x ? 1 : 0)
+            if activePlatform == .instagram || !mountedInstagram.isEmpty {
+                instagramPlatformView
+                    .surfaceVisible(activePlatform == .instagram)
             }
-
-            // Shared Controls tab
-            if activeSection == .controls {
-                SettingsView(
-                    settings: settings,
-                    instagramStore: instagramStore,
-                    xStore: xStore,
-                    notificationManager: notificationManager,
-                    isPresentedInTab: true
-                )
-                .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
-                .zIndex(5)
+            if activePlatform == .x || !mountedX.isEmpty {
+                xPlatformView
+                    .surfaceVisible(activePlatform == .x)
             }
 
             // Top floating toast pill
@@ -137,25 +96,31 @@ struct ContentView: View {
                 Spacer()
                 if !shouldHideFloatingBar {
                     bottomFloatingChrome
-                        .padding(.bottom, isNavBarCompact ? 2 : 6)
+                        .padding(.bottom, 6)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
+            .animation(.easeOut(duration: 0.18), value: shouldHideFloatingBar)
+            .sensoryFeedback(.selection, trigger: activeSection)
+            .sensoryFeedback(.selection, trigger: activePlatform)
             .ignoresSafeArea(.keyboard, edges: .bottom)
             .zIndex(11)
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: activeToast)
-        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: shouldHideFloatingBar)
-        .animation(.spring(response: 0.3, dampingFraction: 0.84), value: isNavBarCompact)
-        .onChange(of: settings.activePlatform) { _, newPlatform in
-            if newPlatform == .x {
-                xPlatformMounted = true
-            }
+        .onChange(of: instagramStore.isAuthenticated) { _, signedIn in
+            if !signedIn { mountedInstagram.removeAll() }
         }
-        .onAppear {
-            if settings.activePlatform == .x {
-                xPlatformMounted = true
-            }
+        .onChange(of: xStore.isAuthenticated) { _, signedIn in
+            if !signedIn { mountedX.removeAll() }
+        }
+        .sheet(isPresented: $showingControls) {
+            SettingsView(
+                settings: settings,
+                instagramStore: instagramStore,
+                xStore: xStore,
+                notificationManager: notificationManager
+            )
+            .presentationDragIndicator(.visible)
         }
         .onReceive(NotificationCenter.default.publisher(for: .socialiteNavigateToRoute)) { note in
             guard let route = note.object as? AppRoute else { return }
@@ -164,10 +129,9 @@ struct ContentView: View {
     }
 
     func applyRoute(_ route: AppRoute) {
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-            settings.activePlatform = route.platform
-            setActiveSection(route.section)
-        }
+        settings.activePlatform = route.platform
+        showingControls = route.section == .controls
+        if !showingControls { setActiveSection(route.section) }
     }
 
     // MARK: - Instagram Surface
@@ -192,53 +156,28 @@ struct ContentView: View {
             }
         } else {
             ZStack {
-                // Feed (Stories + Following)
-                ZStack(alignment: .top) {
-                    UnifiedFeedView(store: instagramStore)
+                ForEach([InstagramTab.following, .dms, .profile]) { tab in
+                    let visible = activePlatform == .instagram && instagramTab == tab
+                    if visible || mountedInstagram.contains(tab) {
+                        ZStack(alignment: .top) {
+                            if tab == .following {
+                                UnifiedFeedView(store: instagramStore)
+                            } else {
+                                InstagramWebView(tab: tab, store: instagramStore)
+                                    .padding(.bottom, tab == .dms && !inInstagramThread ? 94 : 0)
+                                    .transaction { $0.animation = nil }
+                            }
+                            if visible && instagramStore.isLoadingByTab[tab] == true {
+                                progressBar(instagramStore.progressByTab[tab] ?? 0)
+                            }
+                        }
                         .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
-
-                    if instagramSection == .feed,
-                       instagramStore.isLoadingByTab[.following] == true,
-                       let progress = instagramStore.progressByTab[.following],
-                       progress > 0, progress < 1 {
-                        progressBar(progress)
-                    }
-                }
-                .opacity(instagramSection == .feed ? 1 : 0)
-                .allowsHitTesting(instagramSection == .feed)
-
-                // DMs (pre-warmed)
-                if igDMsMounted || instagramStore.prewarmReady {
-                    ZStack(alignment: .top) {
-                        InstagramWebView(tab: .dms, store: instagramStore)
-                            .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
-
-                        if instagramSection == .dms,
-                           instagramStore.isLoadingByTab[.dms] == true,
-                           let progress = instagramStore.progressByTab[.dms],
-                           progress > 0, progress < 1 {
-                            progressBar(progress)
+                        .surfaceVisible(visible)
+                        .onAppear { mountedInstagram.insert(tab) }
+                        .onChange(of: visible, initial: true) { _, shown in
+                            instagramStore.setVisible(shown, tab: tab)
                         }
                     }
-                    .opacity(instagramSection == .dms ? 1 : 0)
-                    .allowsHitTesting(instagramSection == .dms)
-                }
-
-                // Profile (pre-warmed)
-                if igProfileMounted || (instagramStore.prewarmReady && instagramStore.profilePath != nil) {
-                    ZStack(alignment: .top) {
-                        InstagramWebView(tab: .profile, store: instagramStore)
-                            .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
-
-                        if instagramSection == .profile,
-                           instagramStore.isLoadingByTab[.profile] == true,
-                           let progress = instagramStore.progressByTab[.profile],
-                           progress > 0, progress < 1 {
-                            progressBar(progress)
-                        }
-                    }
-                    .opacity(instagramSection == .profile ? 1 : 0)
-                    .allowsHitTesting(instagramSection == .profile)
                 }
             }
         }
@@ -295,12 +234,23 @@ struct ContentView: View {
             }
             .animation(.spring(response: 0.28, dampingFraction: 0.88), value: xStore.activeLoginPopup != nil)
         } else {
-            ZStack(alignment: .top) {
-                XWebView(store: xStore)
-                    .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
-
-                if xStore.isLoading, xStore.progress > 0, xStore.progress < 1 {
-                    progressBar(xStore.progress)
+            ZStack {
+                ForEach(XTab.allCases) { tab in
+                    let visible = activePlatform == .x && xTab == tab
+                    if visible || mountedX.contains(tab) {
+                        ZStack(alignment: .top) {
+                            XWebView(tab: tab, store: xStore)
+                            if visible, let progress = xStore.loadingProgress[tab] {
+                                progressBar(progress)
+                            }
+                        }
+                        .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+                        .surfaceVisible(visible)
+                        .onAppear { mountedX.insert(tab) }
+                        .onChange(of: visible, initial: true) { _, shown in
+                            xStore.setVisible(shown, tab: tab)
+                        }
+                    }
                 }
             }
         }
@@ -405,7 +355,7 @@ struct ContentView: View {
 
     private var bottomPillRow: some View {
         HStack(spacing: 8) {
-            if isActivePlatformAuthenticated || activeSection == .controls {
+            if isActivePlatformAuthenticated {
                 floatingTabCapsule
             }
             platformSwitcherOrb
@@ -413,35 +363,37 @@ struct ContentView: View {
         .padding(.horizontal, 12)
     }
 
+    private var composeTab: XTab? {
+        guard activePlatform == .x, settings.xHideXNavBar, let tab = xTab,
+              xStore.composeTabs.contains(tab) else { return nil }
+        return tab
+    }
+
     private var floatingTabCapsule: some View {
-        let compact = isNavBarCompact
-        return HStack(spacing: compact ? 2 : 2) {
-            ForEach(AppSection.allCases) { section in
-                let isSelected = (activeSection == section)
+        HStack(spacing: 2) {
+            ForEach([AppSection.feed, .dms, .profile]) { section in
+                let selected = activeSection == section
                 Button {
-                    if isSelected {
+                    if selected {
                         handleReselect(section)
                     } else {
-                        withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) {
-                            setActiveSection(section)
-                        }
+                        setActiveSection(section)
                     }
                 } label: {
-                    VStack(spacing: compact ? 0 : 2) {
+                    VStack(spacing: 3) {
                         Image(systemName: section.systemImage)
-                            .font(.system(size: compact ? 15 : 16, weight: isSelected ? .semibold : .regular))
-                            .symbolVariant(isSelected ? .fill : .none)
-                        if !compact {
-                            Text(section.title)
-                                .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
-                                .transition(.opacity.combined(with: .scale(scale: 0.85)))
-                        }
+                            .font(.system(size: 17, weight: .medium))
+                            .symbolVariant(selected ? .fill : .none)
+                        Text(section.title)
+                            .font(.caption2.weight(.medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                     }
-                    .foregroundStyle(isSelected ? Color.accentColor : Color.primary.opacity(0.75))
-                    .frame(minWidth: compact ? 44 : 58, minHeight: compact ? 34 : 44)
-                    .contentShape(Capsule())
+                    .foregroundStyle(selected ? Color.accentColor : Color.primary.opacity(0.8))
+                    .frame(minWidth: 44, maxWidth: composeTab == nil ? 76 : 60, minHeight: 48)
+                    .contentShape(Rectangle())
                     .background {
-                        if isSelected {
+                        if selected {
                             Capsule()
                                 .fill(Color.primary.opacity(0.09))
                                 .matchedGeometryEffect(id: "activeTabPill", in: tabHighlightNamespace)
@@ -450,60 +402,59 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(section.title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            if let tab = composeTab {
+                Button {
+                    xStore.composePost(in: tab)
+                } label: {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(Color(.systemBackground))
+                        .frame(width: 46, height: 46)
+                        .background(Circle().fill(Color(uiColor: .label)))
+                        .compositingGroup()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("New post")
             }
         }
-        .padding(.horizontal, compact ? 4 : 5)
-        .padding(.vertical, compact ? 3 : 4)
+        .animation(.snappy(duration: 0.2), value: activeSection)
+        .padding(4)
         .modifier(LiquidGlassCapsuleModifier())
     }
 
     private var platformSwitcherOrb: some View {
-        let compact = isNavBarCompact
-        let diameter: CGFloat = compact ? 40 : 52
-
-        return Menu {
-            ForEach(SocialPlatformID.allCases) { platform in
-                Button {
-                    withAnimation(.spring(response: 0.26, dampingFraction: 0.84)) {
-                        settings.activePlatform = platform
-                        instagramStore.isNavBarCompact = false
-                        xStore.isNavBarCompact = false
-                    }
-                } label: {
-                    if activePlatform == platform {
-                        Label(platform.displayName, systemImage: "checkmark")
-                    } else {
-                        Label(platform.displayName, systemImage: platform.systemImage)
-                    }
+        Menu {
+            Picker("Platform", selection: $settings.activePlatform) {
+                ForEach(SocialPlatformID.allCases) { platform in
+                    Text(platform.displayName).tag(platform)
                 }
             }
+            .pickerStyle(.inline)
+            Divider()
+            Button {
+                showingControls = true
+            } label: {
+                Label("Controls", systemImage: "slider.horizontal.3")
+            }
         } label: {
-            platformOrbIcon(for: activePlatform, compact: compact)
-                .frame(width: diameter, height: diameter)
-                .contentShape(Circle())
+            Group {
+                if activePlatform == .instagram {
+                    Image(systemName: "camera.aperture")
+                        .foregroundStyle(LinearGradient(colors: [.orange, .pink, .purple],
+                                                         startPoint: .bottomLeading, endPoint: .topTrailing))
+                } else {
+                    Text("𝕏").foregroundStyle(.primary)
+                }
+            }
+            .font(.system(size: 22, weight: .semibold))
+            .frame(width: 56, height: 56)
+            .contentShape(Circle())
         }
         .modifier(LiquidGlassCircleModifier())
-        .accessibilityLabel("Switch Platform (\(activePlatform.displayName))")
-    }
-
-    @ViewBuilder
-    private func platformOrbIcon(for platform: SocialPlatformID, compact: Bool) -> some View {
-        switch platform {
-        case .instagram:
-            Image(systemName: "camera.aperture")
-                .font(.system(size: compact ? 16 : 19, weight: .semibold))
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [.orange, .pink, .purple],
-                        startPoint: .bottomLeading,
-                        endPoint: .topTrailing
-                    )
-                )
-        case .x:
-            Text("𝕏")
-                .font(.system(size: compact ? 16 : 20, weight: .bold))
-                .foregroundStyle(.primary)
-        }
+        .accessibilityLabel("Switch apps and controls")
+        .accessibilityValue(activePlatform.displayName)
     }
 
     private func handleReselect(_ section: AppSection) {
@@ -532,6 +483,7 @@ struct ContentView: View {
                 .animation(.easeOut(duration: 0.15), value: progress)
         }
         .frame(height: 2)
+        .allowsHitTesting(false)
     }
 
     private func toastPill(_ text: String) -> some View {
@@ -579,5 +531,14 @@ private struct LiquidGlassCircleModifier: ViewModifier {
                 )
                 .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
         }
+    }
+}
+
+
+private extension View {
+    func surfaceVisible(_ visible: Bool) -> some View {
+        opacity(visible ? 1 : 0)
+            .allowsHitTesting(visible)
+            .accessibilityHidden(!visible)
     }
 }

@@ -54,3 +54,18 @@ final class FilterSettingsTests: XCTestCase {
         XCTAssertTrue(json.contains("\"blockReelsAndExplore\":true"))
     }
 }
+
+extension FilterSettingsTests {
+    func testRepostPreferenceSurvivesRelaunchAndReset() {
+        let settings = FilterSettings(defaults: defaults)
+        XCTAssertEqual(settings.xRepostLimit, .best)
+        for limit in RepostLimit.allCases {
+            settings.xRepostLimit = limit
+            let reloaded = FilterSettings(defaults: defaults)
+            XCTAssertEqual(reloaded.xRepostLimit, limit)
+            XCTAssertEqual(reloaded.xScriptConfig(for: .following).repostLimit, limit.rawValue)
+        }
+        settings.resetDefaults()
+        XCTAssertEqual(settings.xRepostLimit, .best)
+    }
+}

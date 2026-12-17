@@ -215,7 +215,7 @@ final class DMNotificationManager: NSObject, ObservableObject {
         var notes: [String] = []
 
         if checkInstagram {
-            let igCookies = cookies.filter { $0.domain.lowercased().contains("instagram.com") }
+            let igCookies = cookies.filter { SocialPlatformID.instagram.owns(host: $0.domain) }
             if let result = await checkInstagramInbox(cookies: igCookies) {
                 newRealCount += result.notified
                 newReelsIgnored += result.reelsIgnored
@@ -226,10 +226,7 @@ final class DMNotificationManager: NSObject, ObservableObject {
         }
 
         if checkX {
-            let xCookies = cookies.filter {
-                let d = $0.domain.lowercased()
-                return d.contains("x.com") || d.contains("twitter.com")
-            }
+            let xCookies = cookies.filter { SocialPlatformID.x.owns(host: $0.domain) }
             if let result = await checkXInbox(cookies: xCookies) {
                 newRealCount += result.notified
                 if result.seeded {

@@ -1,4 +1,5 @@
 import Foundation
+import WebKit
 
 /// Supported social platforms in Socialite.
 enum SocialPlatformID: String, CaseIterable, Identifiable {
@@ -12,6 +13,12 @@ enum SocialPlatformID: String, CaseIterable, Identifiable {
         case .instagram: return "Instagram"
         case .x: return "X"
         }
+    }
+
+    func owns(host: String) -> Bool {
+        let domain = host.lowercased()
+        let roots = self == .instagram ? ["instagram.com"] : ["x.com", "twitter.com"]
+        return roots.contains { domain == $0 || domain.hasSuffix("." + $0) }
     }
 
     var shortBadge: String {
@@ -124,18 +131,30 @@ enum XTab: String, CaseIterable, Identifiable {
         }
     }
 
-    var entryURL: URL {
+    func rootURL(profilePath: String?, userID: String?) -> URL {
         switch self {
-        case .following:
-            return URL(string: "https://x.com/home")!
-        case .dms:
-            return URL(string: "https://x.com/messages")!
+        case .following: break
+        case .dms: return URL(string: "https://x.com/i/chat")!
         case .profile:
-            return URL(string: "https://x.com/home")!
+            if let profilePath, XWebViewStore.isValidProfilePath(profilePath) {
+                return URL(string: "https://x.com" + profilePath)!
+            }
+            if let userID, !userID.isEmpty, userID.allSatisfy(\.isNumber) {
+                return URL(string: "https://x.com/i/user/" + userID)!
+            }
         }
+        return URL(string: "https://x.com/home")!
     }
 
     var scriptMode: String {
         rawValue
+    }
+}
+
+extension WKWebView {
+    func setSurfaceVisible(_ visible: Bool) {
+        if !visible { endEditing(true) }
+        setAllMediaPlaybackSuspended(!visible, completionHandler: nil)
+        evaluateJavaScript("window.__SOCIALITE_VISIBLE__?.(\(visible))", completionHandler: nil)
     }
 }

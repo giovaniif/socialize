@@ -29,7 +29,7 @@ Social networks are still how we keep up with real friends — Stories, photos, 
 
 | Feature | Instagram in Socialize | X in Socialize |
 | :--- | :--- | :--- |
-| **Chronological Feed** | Forced `Following` feed (`?variant=following`) with integrated **Stories** tray scrolling at native 120fps | Auto-locks `/home` to the **Following** tab and hides **For You** |
+| **Chronological Feed** | Forced `Following` feed (`?variant=following`) with integrated **Stories** tray | Auto-locks `/home` to the **Following** tab and hides **For You** |
 | **Short-Form & Explore Blocked** | Blocks `/reels`, `/reel/*`, `/explore`, `/discover`, and profile Reels tabs | Blocks `/explore`, `/i/trends`, `/i/grok`, `/i/premium`, and **Who to Follow** |
 | **Ads & Suggestions Stripped** | Hides Suggested Posts, non-followed cards, Sponsored posts & "Open in App" traps | Hides Promoted / Ad tweets & app-download banners |
 | **Direct Messages** | Full inbox & threads (auto-hides bottom pill inside chats) | Full DMs inbox & threads (auto-hides bottom pill inside chats) |
@@ -40,9 +40,10 @@ Social networks are still how we keep up with real friends — Stories, photos, 
 
 ## Highlights
 
-- **Native iOS 26 Liquid Glass UI**: Compact floating `.glassEffect()` bottom pill that auto-minimizes to an icon-only strip as you scroll down, paired with a circular Liquid Glass platform orb to switch between **Instagram ↔ X** in `0ms`.
-- **120fps Unified Stories + Following Scroll**: Embeds Instagram's live Stories tray directly as a native `UIScrollView` header over your chronological Following feed — expanding full-screen seamlessly when you tap any Story.
-- **Instant 0ms Tab Switching**: Background pre-warming keeps **Feed**, **DMs**, and **Profile** warm in memory with preserved scroll positions.
+- Tap the platform icon beside **Feed**, **DMs** and **Profile** to switch between Instagram and X or open **Controls**.
+- Each tab keeps its page and scroll position. Returning to a loaded tab resumes where you left off. Tap the selected tab again to return to its start.
+- In **Controls → X → Reposts per person**, choose **All**, **None**, **Top 1** (default) or **Top 2**. For each new batch in Following, Socialize ranks reposts from the same account using likes, replies, reposts and age. It keeps the remaining posts in chronological order. Pull to refresh after changing the limit.
+- Instagram Stories scroll with the Following feed. Swipe horizontally across the tray to browse stories.
 - **Home Screen App Icons & iOS Shortcuts**: Uninstall the official Instagram and X apps completely. Socialize registers native `AppIntents` (`Open Instagram`, `Open X`, `Open Instagram DMs`, `Open X DMs`) and saves crisp 1024×1024 Instagram & X icons to your Photos in one tap so you can put familiar launchers right on your Home Screen.
 - **100% On-Device Privacy**: No servers, no analytics, no credential proxying. You sign in directly on `instagram.com` and `x.com` inside Apple's sandboxed `WKWebsiteDataStore`. Read [PRIVACY.md](PRIVACY.md).
 
@@ -74,9 +75,9 @@ Socialize/
 │       └── XScriptLoader.swift
 └── UI/
     ├── ContentView.swift            # Split Liquid Glass bottom bar & platform switcher
-    ├── UnifiedFeedView.swift        # 120fps UIKit scroll-header Stories + Following host
-    ├── InstagramWebViewStore.swift  # Auth observer, pre-warmer, scroll & live config bridge
-    ├── XWebViewStore.swift          # Isolated X auth (with OAuth popup host) & pre-warmer
+    ├── UnifiedFeedView.swift        # UIKit host for Stories and Following
+    ├── InstagramWebViewStore.swift  # Instagram session, tab state and live filter settings
+    ├── XWebViewStore.swift          # X authentication and persistent tab navigation
     └── SettingsView.swift           # Controls, Smart DM Notifications & Home Screen icons
 ```
 

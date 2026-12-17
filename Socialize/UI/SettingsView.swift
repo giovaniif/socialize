@@ -7,7 +7,6 @@ struct SettingsView: View {
     @ObservedObject var instagramStore: InstagramWebViewStore
     @ObservedObject var xStore: XWebViewStore
     @ObservedObject var notificationManager: DMNotificationManager
-    var isPresentedInTab: Bool = false
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -21,9 +20,6 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 platformSwitcherSection
-                statsSection
-                notificationsSection
-                homeScreenShortcutsSection
 
                 if settings.activePlatform == .instagram {
                     instagramFiltersSection
@@ -32,17 +28,16 @@ struct SettingsView: View {
                     xFiltersSection
                 }
 
+                statsSection
+                notificationsSection
+                homeScreenShortcutsSection
                 sessionSection
             }
-            .contentMargins(.bottom, isPresentedInTab ? 96 : 24, for: .scrollContent)
-            .navigationTitle("Socialize")
-            .navigationBarTitleDisplayMode(isPresentedInTab ? .large : .inline)
+            .navigationTitle("Controls")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if !isPresentedInTab {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Done") { dismiss() }
-                            .fontWeight(.semibold)
-                    }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
                 }
             }
             .alert("Sign out of Instagram?", isPresented: $showInstagramSignOut) {
@@ -353,6 +348,19 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Reposts per person", systemImage: "arrow.2.squarepath")
+                Picker("Reposts per person", selection: $settings.xRepostLimit) {
+                    ForEach(RepostLimit.allCases) { limit in
+                        Text(limit.title).tag(limit)
+                    }
+                }
+                .pickerStyle(.segmented)
+                Text("Ranks each new batch in Following by likes, replies, reposts and age. Original posts and quotes stay in order. Pull to refresh to update loaded posts.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Toggle(isOn: $settings.xBlockExploreAndGrok) {

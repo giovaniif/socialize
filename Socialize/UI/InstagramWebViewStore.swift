@@ -42,13 +42,13 @@ private final class LoginNavigationDelegate: NSObject, WKNavigationDelegate, WKU
 
         let scheme = (url.scheme ?? "").lowercased()
         if scheme == "instagram" || scheme == "itms-apps" || scheme == "itms-appss" {
-            logger.debug("Blocked external app scheme during login: \(url.absoluteString, privacy: .public)")
+            logger.debug("Blocked external app scheme during login: \(url.host ?? "", privacy: .private)")
             decisionHandler(.cancel)
             return
         }
 
         if navigationAction.targetFrame?.isMainFrame ?? true {
-            logger.debug("Login nav -> \(url.absoluteString, privacy: .public)")
+            logger.debug("Login nav -> \(url.host ?? "", privacy: .private)")
         }
 
         decisionHandler(.allow)
@@ -123,7 +123,6 @@ private final class LoginNavigationDelegate: NSObject, WKNavigationDelegate, WKU
 final class InstagramWebViewStore: NSObject, ObservableObject {
     @Published var isAuthenticated: Bool = false
     @Published var isCheckingAuth: Bool = true
-    @Published var selectedTab: InstagramTab = .following
     @Published var toastMessage: String?
     @Published var isLoadingByTab: [InstagramTab: Bool] = [:]
     @Published var progressByTab: [InstagramTab: Double] = [:]
@@ -132,8 +131,6 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
     @Published var storiesTrayHeight: CGFloat = 176
     @Published var storiesOverlayOpen: Bool = false
     @Published var profilePath: String?
-    @Published var prewarmReady: Bool = false
-    @Published var isNavBarCompact: Bool = false
     @Published var loginIsLoading: Bool = false
 
     private static let profilePathDefaultsKey = "socialite.instagram.profilePath"
@@ -146,9 +143,7 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
         "session", "sessions", "security", "challenge", "checkpoint", "login", "fxcal"
     ]
 
-    private var prewarmTask: Task<Void, Never>?
-    private var lastScrollYByTab: [InstagramTab: CGFloat] = [:]
-    private var scrollDeltaAccumulator: CGFloat = 0
+    private var visibleTab: InstagramTab?
     @Published var loginProgress: Double = 0
     @Published var loginCanGoBack: Bool = false
 
@@ -183,10 +178,10 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
         guard !trimmed.isEmpty, !trimmed.contains("/"), !reservedProfileSlugs.contains(trimmed) else {
             return false
         }
-        return true
+        return path.range(of: #"^/[a-zA-Z0-9._]{1,30}/?$"#, options: .regularExpression) != nil
     }
 
-    deinit {
+    isolated deinit {
         WKWebsiteDataStore.default().httpCookieStore.remove(self)
     }
 
@@ -195,7 +190,7 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
     func refreshAuthState() {
         WKWebsiteDataStore.default().httpCookieStore.getAllCookies { [weak self] cookies in
             let hasSession = cookies.contains { cookie in
-                cookie.domain.lowercased().contains("instagram.com") &&
+                SocialPlatformID.instagram.owns(host: cookie.domain) &&
                 cookie.name == "sessionid" &&
                 !cookie.value.isEmpty
             }
@@ -203,7 +198,7 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 let wasAuthenticated = self.isAuthenticated
-                self.isCheckingAuth = false
+                if self.isCheckingAuth { self.isCheckingAuth = false }
 
                 if hasSession && !wasAuthenticated {
                     // Wait until login WebView is not in the middle of a challenge/2FA step.
@@ -218,11 +213,8 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
                         self.logger.info("Instagram sessionid detected -> activating filtered mode")
                         self.isAuthenticated = true
                         self.teardownLoginWebView()
-                        self.scheduleSecondaryPrewarm()
                     }
                 } else if !hasSession && wasAuthenticated {
-                    self.prewarmTask?.cancel()
-                    self.prewarmReady = false
                     self.isAuthenticated = false
                     self.teardownTabWebViews()
                 }
@@ -287,27 +279,13 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
     func forceEnterFilteredMode() {
         isAuthenticated = true
         teardownLoginWebView()
-        scheduleSecondaryPrewarm()
     }
 
-    /// Silently pre-warms DMs and Profile right after the primary Feed starts rendering,
-    /// so switching tabs is instantaneous (0ms) with zero reload flash.
-    private func scheduleSecondaryPrewarm() {
-        prewarmTask?.cancel()
-        prewarmTask = Task { [weak self] in
-            // Give Feed (Following + Stories) a brief head start on network & CPU.
-            try? await Task.sleep(nanoseconds: 700_000_000)
-            guard !Task.isCancelled, let self, self.isAuthenticated else { return }
-            _ = self.webView(for: .dms)
-            self.prewarmReady = true
-
-            // Give Feed/Stories a moment to report the user's @username before loading Profile.
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            guard !Task.isCancelled, self.isAuthenticated else { return }
-            if self.profilePath != nil {
-                _ = self.webView(for: .profile)
-            }
-        }
+    func setVisible(_ visible: Bool, tab: InstagramTab) {
+        if visible { visibleTab = tab }
+        else if visibleTab == tab { visibleTab = nil }
+        webViews[tab]?.setSurfaceVisible(visible)
+        if tab == .following { webViews[.stories]?.setSurfaceVisible(visible) }
     }
 
     private func teardownLoginWebView() {
@@ -326,6 +304,11 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
             wv.uiDelegate = nil
         }
         webViews.removeAll()
+        currentPathByTab.removeAll()
+        storiesOverlayOpen = false
+        visibleTab = nil
+        profilePath = nil
+        UserDefaults.standard.removeObject(forKey: Self.profilePathDefaultsKey)
     }
 
     // MARK: - Filtered Tab WebViews
@@ -365,12 +348,18 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
         webView.customUserAgent = customUserAgent(for: tab)
 
         // Native pull-to-refresh & bottom clearance so content scrolls cleanly above the floating pill
-        if tab != .stories {
+        // Direct uses a nested, inverted scroller. A second scroll range or
+        // refresh recognizer on the outer page steals the first drag in a chat.
+        if tab == .dms {
+            webView.scrollView.bounces = false
+            webView.scrollView.alwaysBounceVertical = false
+            webView.scrollView.keyboardDismissMode = .interactive
+        } else if tab != .stories {
             let refresh = UIRefreshControl()
             refresh.addTarget(self, action: #selector(handlePullToRefresh(_:)), for: .valueChanged)
             webView.scrollView.refreshControl = refresh
-            webView.scrollView.contentInset.bottom = 84
-            webView.scrollView.verticalScrollIndicatorInsets.bottom = 84
+            webView.scrollView.contentInset.bottom = 94
+            webView.scrollView.verticalScrollIndicatorInsets.bottom = 94
         } else {
             webView.scrollView.bounces = false
         }
@@ -396,36 +385,20 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
         let urlObs = webView.observe(\.url, options: [.new]) { [weak self] wv, _ in
             Task { @MainActor in
                 let path = (wv.url?.path ?? "").lowercased()
-                self?.currentPathByTab[tab] = path
-                if tab != .stories {
+                guard let self, self.webViews[tab] === wv, self.currentPathByTab[tab] != path else { return }
+                self.currentPathByTab[tab] = path
+                if tab != .stories && tab != .dms {
                     let hideBottomBar = path.hasPrefix("/direct/t/") || path.hasPrefix("/stories/")
-                    let inset: CGFloat = hideBottomBar ? 0 : 84
+                    let inset: CGFloat = hideBottomBar ? 0 : 94
                     if abs(wv.scrollView.contentInset.bottom - inset) > 0.5 {
                         wv.scrollView.contentInset.bottom = inset
                         wv.scrollView.verticalScrollIndicatorInsets.bottom = inset
                     }
-                    if hideBottomBar {
-                        self?.isNavBarCompact = false
-                    }
                 }
             }
         }
 
-        var tabObservations: [NSKeyValueObservation] = [loadingObs, progressObs, backObs, urlObs]
-
-        if tab != .stories {
-            let scrollObs = webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] sv, _ in
-                let y = sv.contentOffset.y
-                let minY = -sv.contentInset.top
-                let maxY = max(minY, sv.contentSize.height - sv.bounds.height + sv.contentInset.bottom)
-                Task { @MainActor in
-                    self?.handleScrollUpdate(tab: tab, y: y, minY: minY, maxY: maxY)
-                }
-            }
-            tabObservations.append(scrollObs)
-        }
-
-        observations[tab] = tabObservations
+        observations[tab] = [loadingObs, progressObs, backObs, urlObs]
         webViews[tab] = webView
 
         webView.load(URLRequest(url: resolvedEntryURL(for: tab)))
@@ -496,38 +469,17 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
         dataStore.fetchDataRecords(ofTypes: types) { [weak self] records in
             let igRecords = records.filter {
                 let name = $0.displayName.lowercased()
-                return name.contains("instagram") || name.contains("facebook") || name.contains("fbcdn")
+                return SocialPlatformID.instagram.owns(host: name) || name == "fbcdn.net"
             }
             dataStore.removeData(ofTypes: types, for: igRecords) {
                 Task { @MainActor in
                     guard let self else { return }
-                    self.prewarmTask?.cancel()
-                    self.prewarmReady = false
                     self.teardownTabWebViews()
                     self.teardownLoginWebView()
-                    self.profilePath = nil
-                    UserDefaults.standard.removeObject(forKey: Self.profilePathDefaultsKey)
                     self.isAuthenticated = false
                     self.showToast("Signed out of Instagram")
                 }
             }
-        }
-    }
-
-    func handleDeepLink(_ url: URL) {
-        guard url.scheme?.lowercased() == "socialite" else { return }
-        let destination = (url.host ?? url.path).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        switch destination {
-        case "stories":
-            selectedTab = .stories
-        case "dms", "direct", "messages":
-            selectedTab = .dms
-        case "profile", "me":
-            selectedTab = .profile
-        case "following", "feed", "":
-            selectedTab = .following
-        default:
-            selectedTab = .following
         }
     }
 
@@ -556,7 +508,7 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
         for (tab, wv) in webViews where wv === webView {
             return tab
         }
-        return selectedTab
+        return .following
     }
 
     private func observeSettingsChanges() {
@@ -578,6 +530,7 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
 
         settings.$useDesktopUAForDMs
             .dropFirst()
+            .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self, let dmWebView = self.webViews[.dms] else { return }
                 dmWebView.customUserAgent = self.customUserAgent(for: .dms)
@@ -600,47 +553,8 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
         }
     }
 
-    private func handleScrollUpdate(tab: InstagramTab, y: CGFloat, minY: CGFloat, maxY: CGFloat) {
-        guard tab == selectedTab else { return }
-
-        // Always expand near the very top or bottom of the page.
-        if y <= minY + 12 || (maxY > minY + 120 && y >= maxY - 24) {
-            lastScrollYByTab[tab] = y
-            scrollDeltaAccumulator = 0
-            if isNavBarCompact {
-                isNavBarCompact = false
-            }
-            return
-        }
-
-        guard let prevY = lastScrollYByTab[tab] else {
-            lastScrollYByTab[tab] = y
-            return
-        }
-
-        let delta = y - prevY
-        lastScrollYByTab[tab] = y
-
-        // Ignore tiny jitter or rubber-band overscroll.
-        if abs(delta) < 0.5 || y < minY || y > maxY {
-            return
-        }
-
-        if (delta > 0 && scrollDeltaAccumulator < 0) || (delta < 0 && scrollDeltaAccumulator > 0) {
-            scrollDeltaAccumulator = 0
-        }
-        scrollDeltaAccumulator += delta
-
-        if scrollDeltaAccumulator > 28 && !isNavBarCompact {
-            isNavBarCompact = true
-            scrollDeltaAccumulator = 0
-        } else if scrollDeltaAccumulator < -18 && isNavBarCompact {
-            isNavBarCompact = false
-            scrollDeltaAccumulator = 0
-        }
-    }
-
     @objc private func handlePullToRefresh(_ sender: UIRefreshControl) {
+        guard let selectedTab = webViews.first(where: { $0.value.scrollView.refreshControl === sender })?.key else { return }
         if selectedTab == .following {
             webViews[.following]?.reload()
             webViews[.stories]?.reload()
@@ -663,7 +577,7 @@ extension InstagramWebViewStore: WKHTTPCookieStoreObserver {
 // MARK: - WKNavigationDelegate
 
 extension InstagramWebViewStore: WKNavigationDelegate {
-    nonisolated func webView(
+    func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
@@ -704,19 +618,18 @@ extension InstagramWebViewStore: WKNavigationDelegate {
         }
     }
 
-    nonisolated func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         Task { @MainActor in
             self.logger.warning("WebContent process terminated by iOS -> recovering")
             webView.reload()
         }
     }
 
-    nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         Task { @MainActor in
             let activeTab = self.tab(for: webView)
-            let json = self.settings.scriptConfigJSON(for: activeTab)
-            let js = "window.__SOCIALITE_UPDATE_CONFIG__ && window.__SOCIALITE_UPDATE_CONFIG__(\(json));"
-            webView.evaluateJavaScript(js, completionHandler: nil)
+            let owner: InstagramTab = activeTab == .stories ? .following : activeTab
+            if self.visibleTab != owner { webView.setSurfaceVisible(false) }
         }
     }
 }
@@ -724,7 +637,7 @@ extension InstagramWebViewStore: WKNavigationDelegate {
 // MARK: - WKUIDelegate
 
 extension InstagramWebViewStore: WKUIDelegate {
-    nonisolated func webView(
+    func webView(
         _ webView: WKWebView,
         createWebViewWith configuration: WKWebViewConfiguration,
         for navigationAction: WKNavigationAction,
@@ -755,11 +668,12 @@ extension InstagramWebViewStore: WKUIDelegate {
 // MARK: - WKScriptMessageHandler
 
 extension InstagramWebViewStore: WKScriptMessageHandler {
-    nonisolated func userContentController(
+    func userContentController(
         _ userContentController: WKUserContentController,
         didReceive message: WKScriptMessage
     ) {
-        guard message.name == "socialite",
+        guard message.name == "socialite", message.frameInfo.isMainFrame,
+              SocialPlatformID.instagram.owns(host: message.frameInfo.securityOrigin.host),
               let body = message.body as? [String: Any],
               let type = body["type"] as? String else {
             return
@@ -788,17 +702,15 @@ extension InstagramWebViewStore: WKScriptMessageHandler {
         } else if type == "profilePath", let path = body["path"] as? String, Self.isValidProfilePath(path) {
             Task { @MainActor in
                 let changed = self.profilePath != path
+                guard changed else { return }
                 self.profilePath = path
                 UserDefaults.standard.set(path, forKey: Self.profilePathDefaultsKey)
-                // Pre-warm Profile silently as soon as we know the real @username,
-                // or redirect if Profile tab was opened before detection completed.
+                // Resolve a profile opened before the username was available.
                 if let profileWV = self.webViews[.profile] {
                     let current = (profileWV.url?.path ?? "").lowercased()
                     if changed && (current.hasPrefix("/accounts/edit") || current == "/" || current.hasPrefix("/notifications")) {
                         profileWV.load(URLRequest(url: self.resolvedEntryURL(for: .profile)))
                     }
-                } else if self.isAuthenticated {
-                    _ = self.webView(for: .profile)
                 }
             }
         }

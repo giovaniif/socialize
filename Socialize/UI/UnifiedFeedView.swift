@@ -3,7 +3,7 @@ import WebKit
 import UIKit
 
 /// Native UIKit host that embeds the Stories WKWebView directly as a table-header-style
-/// subview inside the Following WKWebView's UIScrollView for 120fps lockstep scrolling,
+/// subview inside the Following WKWebView's UIScrollView so both scroll together,
 /// and smoothly promotes Stories to full-screen when viewing a Story or modal.
 final class UnifiedFeedHostView: UIView {
     let followingWebView: WKWebView
@@ -19,6 +19,9 @@ final class UnifiedFeedHostView: UIView {
     private var isStoriesExpanded: Bool = false
     private var showStoriesHeader: Bool = true
     private var hasInitializedTopOffset: Bool = false
+    private var showingNotifications = false
+    private var transitionCover: UIView?
+    private var revealTimeout: Task<Void, Never>?
 
     init(followingWebView: WKWebView, storiesWebView: WKWebView) {
         self.followingWebView = followingWebView
@@ -39,10 +42,18 @@ final class UnifiedFeedHostView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func update(storiesHeight: CGFloat, isStoriesExpanded: Bool, showStoriesHeader: Bool) {
+    func update(storiesHeight: CGFloat, isStoriesExpanded: Bool, showStoriesHeader: Bool,
+                showingNotifications: Bool = false) {
         let heightChanged = abs(self.storiesHeight - storiesHeight) > 0.5
         let expandedChanged = self.isStoriesExpanded != isStoriesExpanded
         let visibilityChanged = self.showStoriesHeader != showStoriesHeader
+
+        // Instagram changes history before replacing the old page. Keep the
+        // last composited frame while WebKit changes both parent and viewport.
+        let crossingNotifications = expandedChanged && (showingNotifications || self.showingNotifications)
+        self.showingNotifications = showingNotifications
+        if expandedChanged { finishTransition(animated: false) }
+        let cover = crossingNotifications && window != nil ? snapshotView(afterScreenUpdates: false) : nil
 
         self.storiesHeight = storiesHeight
         self.isStoriesExpanded = isStoriesExpanded
@@ -54,8 +65,48 @@ final class UnifiedFeedHostView: UIView {
             } else {
                 attachStoriesAsScrollHeader()
             }
+            if let cover { coverTransition(with: cover, opening: isStoriesExpanded) }
         } else if heightChanged || visibilityChanged {
             applyHeaderMetrics(preserveScrollPosition: true)
+        }
+    }
+
+    private func coverTransition(with cover: UIView, opening: Bool) {
+        cover.frame = bounds
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        cover.isUserInteractionEnabled = true
+        cover.accessibilityElementsHidden = true
+        addSubview(cover)
+        transitionCover = cover
+
+        // Never leave an inert snapshot over an offline page or a failed navigation.
+        revealTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard !Task.isCancelled else { return }
+            self?.finishTransition(animated: true)
+        }
+        storiesWebView.callAsyncJavaScript(
+            "return window.__SOCIALITE_WAIT_FOR_NOTIFICATIONS_TRANSITION__?.(opening)",
+            arguments: ["opening": opening], in: nil, in: .page
+        ) { [weak self, weak cover] result in
+            guard let self, let cover, self.transitionCover === cover,
+                  case .success(let ready) = result, ready as? Bool == true else { return }
+            self.finishTransition(animated: true)
+        }
+    }
+
+    private func finishTransition(animated: Bool) {
+        revealTimeout?.cancel()
+        revealTimeout = nil
+        guard let cover = transitionCover else { return }
+        transitionCover = nil
+        cover.isUserInteractionEnabled = false
+        if animated && !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: 0.12, animations: { cover.alpha = 0 }) { _ in
+                cover.removeFromSuperview()
+            }
+        } else {
+            cover.removeFromSuperview()
         }
     }
 
@@ -78,6 +129,11 @@ final class UnifiedFeedHostView: UIView {
         storiesWebView.removeFromSuperview()
         dividerView.removeFromSuperview()
 
+        // The feed owns vertical drags starting on the compact tray. WebKit
+        // still handles horizontal carousels inside the document.
+        storiesWebView.scrollView.setContentOffset(.zero, animated: false)
+        storiesWebView.autoresizingMask = []
+        storiesWebView.scrollView.isScrollEnabled = false
         storiesWebView.scrollView.bounces = false
         storiesWebView.scrollView.alwaysBounceVertical = false
 
@@ -93,6 +149,7 @@ final class UnifiedFeedHostView: UIView {
         dividerView.isHidden = true
 
         storiesWebView.isHidden = false
+        storiesWebView.scrollView.isScrollEnabled = true
         storiesWebView.scrollView.bounces = true
         storiesWebView.frame = bounds
         storiesWebView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -146,7 +203,8 @@ struct UnifiedFeedView: UIViewRepresentable {
         uiView.update(
             storiesHeight: store.storiesTrayHeight,
             isStoriesExpanded: store.isStoriesExpanded,
-            showStoriesHeader: isFollowingRoot
+            showStoriesHeader: isFollowingRoot,
+            showingNotifications: store.currentPathByTab[.stories]?.split(separator: "/").first == "notifications"
         )
     }
 }
