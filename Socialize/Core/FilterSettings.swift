@@ -3,7 +3,7 @@ import Combine
 
 /// JSON payload serialized into InstagramFilter.js for live DOM/SPA filtering.
 struct FilterScriptConfig: Encodable, Equatable {
-    let mode: String
+    var mode: String
     let blockReelsAndExplore: Bool
     let photosOnlyInFeed: Bool
     let hideSuggestedAndAds: Bool
@@ -28,7 +28,7 @@ enum RepostLimit: Int, CaseIterable, Identifiable {
 
 /// JSON payload serialized into XFilter.js for live DOM/SPA filtering.
 struct XFilterScriptConfig: Encodable, Equatable {
-    let mode: String
+    var mode: String
     let forceFollowingOnly: Bool
     let blockExploreAndGrok: Bool
     let hidePromotedAndWhoToFollow: Bool
@@ -186,8 +186,9 @@ final class FilterSettings: ObservableObject {
         )
     }
 
-    func scriptConfigJSON(for tab: InstagramTab) -> String {
-        let config = scriptConfig(for: tab)
+    func scriptConfigJSON(for tab: InstagramTab, searching: Bool = false) -> String {
+        var config = scriptConfig(for: tab)
+        if searching { config.mode = "search" }
         guard let data = try? JSONEncoder().encode(config),
               let json = String(data: data, encoding: .utf8) else {
             return "{}"
@@ -207,8 +208,9 @@ final class FilterSettings: ObservableObject {
         )
     }
 
-    func xScriptConfigJSON(for tab: XTab) -> String {
-        let config = xScriptConfig(for: tab)
+    func xScriptConfigJSON(for tab: XTab, searching: Bool = false) -> String {
+        var config = xScriptConfig(for: tab)
+        if searching { config.mode = "search" }
         guard let data = try? JSONEncoder().encode(config),
               let json = String(data: data, encoding: .utf8) else {
             return "{}"

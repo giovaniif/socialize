@@ -11,6 +11,8 @@ struct ContentView: View {
     @State private var mountedX: Set<XTab> = []
     @State private var showingControls = false
     @State private var browsing = false
+    @State private var searching = false
+    @State private var sampling = false
     @Namespace private var tabHighlightNamespace
 
     private var activePlatform: SocialPlatformID {
@@ -121,6 +123,12 @@ struct ContentView: View {
         .onChange(of: xStore.isAuthenticated) { _, signedIn in
             if !signedIn { mountedX.removeAll() }
         }
+        .fullScreenCover(isPresented: $sampling) {
+            SampleSession(platform: activePlatform)
+        }
+        .fullScreenCover(isPresented: $searching) {
+            ProfileSearchView(platform: activePlatform, settings: settings)
+        }
         .fullScreenCover(isPresented: $browsing) {
             FocusBrowser()
         }
@@ -139,6 +147,8 @@ struct ContentView: View {
     }
 
     func applyRoute(_ route: AppRoute) {
+        sampling = false
+        searching = false
         browsing = false
         settings.activePlatform = route.platform
         showingControls = route.section == .controls
@@ -168,7 +178,7 @@ struct ContentView: View {
         } else {
             ZStack {
                 ForEach([InstagramTab.following, .dms, .profile]) { tab in
-                    let visible = !browsing && activePlatform == .instagram && instagramTab == tab
+                    let visible = !browsing && !searching && !sampling && activePlatform == .instagram && instagramTab == tab
                     if visible || mountedInstagram.contains(tab) {
                         ZStack(alignment: .top) {
                             if tab == .following {
@@ -286,7 +296,7 @@ struct ContentView: View {
         } else {
             ZStack {
                 ForEach(XTab.allCases) { tab in
-                    let visible = !browsing && activePlatform == .x && xTab == tab
+                    let visible = !browsing && !searching && !sampling && activePlatform == .x && xTab == tab
                     if visible || mountedX.contains(tab) {
                         ZStack(alignment: .top) {
                             XWebView(tab: tab, store: xStore)
@@ -410,10 +420,16 @@ struct ContentView: View {
             } else if isActivePlatformAuthenticated {
                 floatingTabCapsule
             } else {
+                Button { sampling = true } label: {
+                    Text("Try demo").font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14).frame(minHeight: 52)
+                }
+                .buttonStyle(.plain)
+                .modifier(LiquidGlassCapsuleModifier())
                 Button { browsing = true } label: {
                     Label("Browse the web", systemImage: "globe")
                         .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 20).frame(minHeight: 52)
+                        .padding(.horizontal, 12).frame(minHeight: 52)
                 }
                 .buttonStyle(.plain)
                 .modifier(LiquidGlassCapsuleModifier())
@@ -437,6 +453,19 @@ struct ContentView: View {
     private var floatingTabCapsule: some View {
         HStack(spacing: 2) {
             ForEach([AppSection.feed, .dms, .profile]) { section in
+                if section == .dms {
+                    Button { searching = true } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium))
+                            Text("Search").font(.caption2.weight(.medium)).lineLimit(1)
+                        }
+                        .foregroundStyle(.primary.opacity(0.8))
+                        .frame(minWidth: 44, maxWidth: composeTab == nil ? 68 : 58, minHeight: 48)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Search profiles")
+                }
                 let selected = activeSection == section
                 Button {
                     if selected {
@@ -466,7 +495,7 @@ struct ContentView: View {
                             .minimumScaleFactor(0.75)
                     }
                     .foregroundStyle(selected ? Color.accentColor : Color.primary.opacity(0.8))
-                    .frame(minWidth: 44, maxWidth: composeTab == nil ? 76 : 60, minHeight: 48)
+                    .frame(minWidth: 44, maxWidth: composeTab == nil ? 68 : 58, minHeight: 48)
                     .contentShape(Rectangle())
                     .background {
                         if selected {
@@ -510,6 +539,9 @@ struct ContentView: View {
             }
             .pickerStyle(.inline)
             Divider()
+            Button { sampling = true } label: {
+                Label("Try demo", systemImage: "play.rectangle")
+            }
             Button { browsing = true } label: {
                 Label("Browse the web", systemImage: "globe")
             }

@@ -40,7 +40,9 @@ Social networks are still how we keep up with real friends — Stories, photos, 
 
 ## Highlights
 
-- Tap the platform icon beside **Feed**, **DMs** and **Profile** to switch between Instagram and X or open **Controls**.
+- Tap the platform icon beside **Feed**, **Search**, **DMs** and **Profile** to switch between Instagram and X or open **Controls**.
+- Tap **Search** to find people by name on the current network. Enter an exact **@username** to open a profile directly. Tap **Done** to return to the same feed, conversation or profile.
+- Choose **Try demo** on the sign-in screen or in the platform menu. Test filters on sample posts, browse fictional profiles and try a local conversation. Closing the demo discards its messages and settings.
 - Each tab keeps its page and scroll position. Returning to a loaded tab resumes where you left off. Tap the selected tab again to return to its start.
 - In **Controls → X → Reposts per person**, choose **All**, **None**, **Top 1** (default) or **Top 2**. Socialize compares reposts rendered together in Following using the reaction counts and timestamps on the page. Posts stay in chronological order.
 - Instagram Stories scroll with the Following feed. Swipe horizontally across the tray to browse stories.

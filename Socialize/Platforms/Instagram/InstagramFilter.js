@@ -142,6 +142,7 @@
       var parsed = new URL(rawURL, window.location.origin);
       var path = (parsed.pathname || "/").toLowerCase();
 
+      if (config.mode === "search" && /^\/explore\/search\/?$/.test(path) && !parsed.search) return null;
       if (path === "/reels" || path.indexOf("/reels/") === 0) {
         return "Reels are blocked";
       }
@@ -249,6 +250,10 @@
   // -------------------------------------------------------------------------
   function buildCSS() {
     var rules = [];
+    if (config.mode === "search" && /^\/explore\/search\/?$/.test(location.pathname)) {
+      // The native field drives Instagram's own search input.
+      rules.push('nav div:has(> div > div > label > input[type="search"]), a[href^="/explore/"], a[href^="/reel/"], a[href^="/p/"] { display: none !important; }');
+    }
     if (config.mode === "stories") {
       rules.push("html[data-socialite-tray], html[data-socialite-tray] body, html[data-socialite-tray] body > div:first-child { height: 100% !important; min-height: 0 !important; overflow: clip !important; }");
       rules.push("html[data-socialite-tray] :is(main article, [data-socialite-tray-only]) { display: none !important; }");

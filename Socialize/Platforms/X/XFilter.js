@@ -156,10 +156,14 @@
   }
 
   function isBlockedPath(rawURL) {
-    if (!config.blockExploreAndGrok) return null;
     try {
       var parsed = new URL(rawURL, window.location.origin);
       var path = (parsed.pathname || "/").toLowerCase();
+      if (config.mode === "search" && /^\/search\/?$/.test(path)) {
+        var filters = parsed.searchParams.getAll("f");
+        if (filters.length !== 1 || filters[0] !== "user") return "Only people search is available";
+      }
+      if (!config.blockExploreAndGrok) return null;
       if (path === "/explore" || path.indexOf("/explore/") === 0 || path.indexOf("/i/trends") === 0) {
         return "Explore & Trends are blocked";
       }
@@ -278,6 +282,10 @@
   function buildCSS() {
     var rules = ['[data-socialite-repost] { display: none !important; }'];
     rules.push('[data-socialite-hidden="1"] { display: none !important; }');
+
+    if (config.mode === "search" && location.pathname === "/search") {
+      rules.push('header:has([role="tablist"]), [data-testid="ScrollSnap-List"], article {display:none !important;}');
+    }
 
     // Keep X's bottom nav bar mounted off-screen (instead of display:none) so we can
     // trigger X's own React Router links cleanly when switching to Feed / DMs / Profile!

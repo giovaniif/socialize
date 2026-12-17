@@ -526,3 +526,93 @@ extension WebFilterTests {
         XCTAssertEqual(result as? [Bool], [true,true,true,true])
     }
 }
+
+extension WebFilterTests {
+    func testSearchDestinationsAndHandles() throws {
+        for network in SocialPlatformID.allCases {
+            for invalid in ["", "@", "@../", "@name/other", "@name?x", "@name#x", "@%2F", "@explore", "@a b"] {
+                XCTAssertNil(ProfileSearchSession.profileURL(invalid, platform: network), invalid)
+            }
+            let url = ProfileSearchSession.resultsURL("a+b &f=live", platform: network)
+            XCTAssertTrue(ProfileSearchSession.isResults(url, platform: network))
+            XCTAssertFalse(ProfileSearchSession.isResults(URL(string:"https://example.org/search?f=user")!, platform: network))
+        }
+        XCTAssertEqual(ProfileSearchSession.profileURL(" @a.b_2 ", platform: .instagram)?.absoluteString, "https://www.instagram.com/a.b_2/")
+        XCTAssertEqual(ProfileSearchSession.profileURL("@nasa", platform: .x)?.absoluteString, "https://x.com/nasa")
+        XCTAssertNil(ProfileSearchSession.profileURL("@a.b", platform: .x))
+        XCTAssertNil(ProfileSearchSession.profileURL("@home", platform: .x))
+        XCTAssertNil(ProfileSearchSession.profileURL("@a..b", platform: .instagram))
+        let url = ProfileSearchSession.resultsURL("a+b &f=live", platform: .x)
+        XCTAssertEqual(url.query, "q=a%2Bb%20%26f%3Dlive&f=user")
+        XCTAssertFalse(ProfileSearchSession.isResults(URL(string:"https://x.com/search?f=user&f=live")!, platform: .x))
+        XCTAssertFalse(ProfileSearchSession.isResults(URL(string:"https://www.instagram.com/explore/")!, platform: .instagram))
+    }
+
+    func testInstagramSearchUsesNativeInputEventAndKeepsProfilesVisible() async throws {
+        let settings = FilterSettings()
+        let html = """
+            <main><nav><div><div><div><label><input type="search"></label></div></div>Cancel</div>
+            <a id="person" href="/test/">Test</a><a id="topic" href="/explore/tags/test/">Tag</a></nav></main>
+            """
+        let view = try await page(host: "www.instagram.com", html: html, scripts:
+            InstagramScriptLoader.makeUserScripts(configJSON: settings.scriptConfigJSON(for: .profile, searching: true)))
+        _ = try await view.evaluateJavaScript("""
+            history.pushState({}, '', '/explore/search/');
+            document.addEventListener('input', e => window.received = e.target.value);
+            """)
+        let term = "a' + alert(1) + '"
+        let ok = try await view.callAsyncJavaScript(ProfileSearchSession.enterQuery, arguments: ["term":term], in:nil, contentWorld:.page)
+        XCTAssertEqual(ok as? Bool, true)
+        try await Task.sleep(for: .milliseconds(180))
+        let result = try await view.evaluateJavaScript("""
+            history.pushState({}, '', '/explore/');
+            [location.pathname, window.received, ...['input','#person','#topic'].map(s=>String(document.querySelector(s).getClientRects().length>0))]
+            """)
+        XCTAssertEqual(result as? [String], ["/explore/search/",term,"false","true","false"])
+        let ordinary = try await page(host: "www.instagram.com", html: html, scripts:
+            InstagramScriptLoader.makeUserScripts(configJSON: settings.scriptConfigJSON(for: .profile)))
+        let path = try await ordinary.evaluateJavaScript("history.pushState({}, '', '/explore/search/'); location.pathname")
+        XCTAssertEqual(path as? String, "/")
+    }
+
+    func testXSearchBlocksOtherResultsButRestoresProfilePosts() async throws {
+        let view = try await page(host: "x.com", html: """
+            <header><div role="tablist">Top</div></header><a href="/test">Test</a><article>A post</article>
+            """, scripts: XScriptLoader.makeUserScripts(configJSON: FilterSettings().xScriptConfigJSON(for: .profile, searching: true)))
+        let result = try await view.callAsyncJavaScript("""
+            const visible = tag => document.querySelector(tag).getClientRects().length>0;
+            const wait = () => new Promise(r=>setTimeout(r,180));
+            history.pushState({}, '', '/search?q=test&f=user');
+            history.pushState({}, '', '/search?q=test&f=live');
+            await wait();
+            let first = [location.search.endsWith('f=user'),visible('a'),visible('article'),visible('header')];
+            history.pushState({}, '', '/test');
+            await wait();
+            return [...first, visible('article'),visible('header')];
+            """,arguments:[:],in:nil,contentWorld:.page)
+        XCTAssertEqual(result as? [Bool], [true,true,false,false,true,true])
+    }
+}
+
+extension WebFilterTests {
+    func testDemoExercisesFiltersWithoutSharingTheLiveSession() async throws {
+        for network in SocialPlatformID.allCases {
+            let filtered = SampleFeed(platform: network, hideSponsored: true, photosOnly: true, reposts: .best)
+            let view = filtered.makePage()
+            view.frame = CGRect(x: 0, y: 0, width: 375, height: 720)
+            XCTAssertFalse(view.configuration.websiteDataStore.isPersistent)
+            for _ in 0..<100 {
+                if !view.isLoading && view.url?.host != nil { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            let read = "Array.from(document.querySelectorAll('article')).map(a=>getComputedStyle(a).display !== 'none')"
+            let first = try await view.evaluateJavaScript(read)
+            XCTAssertEqual(first as? [Bool], network == .instagram ? [true,false,false,true] : [true,false,false,true,true])
+            SampleFeed(platform: network, hideSponsored: false, photosOnly: false, reposts: .all).apply(to: view)
+            let all = try await view.evaluateJavaScript(read)
+            XCTAssertEqual(all as? [Bool], Array(repeating: true, count: network == .instagram ? 4 : 5))
+            let resources = try await view.evaluateJavaScript("performance.getEntriesByType('resource').length")
+            XCTAssertEqual(resources as? Int, 0)
+        }
+    }
+}

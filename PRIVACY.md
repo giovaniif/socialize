@@ -1,6 +1,6 @@
 # Socialize Privacy Policy
 
-Effective December 16, 2026
+Effective December 17, 2026
 
 ## Who receives your data
 
@@ -11,6 +11,12 @@ Socialize loads Instagram and X in Apple's WebKit browser views. When you sign i
 ## Data on your device
 
 WebKit keeps website data, including session cookies, so you can stay signed in. Socialize saves settings, filter counters and profile identifiers on your device. To clear a platform's session, open Controls, select the platform and sign out. This does not delete your Instagram or X account.
+
+## Search and demo
+
+Search sends the name or username you submit to the selected service through its website. That service can associate the search with your account and retain it in your search history. Socialize does not save a separate list of searches.
+
+Try demo uses fictional profiles and posts. Its filters run on sample content in an isolated session. Demo messages stay in memory and disappear when you close the demo.
 
 ## Temporary browsing
 

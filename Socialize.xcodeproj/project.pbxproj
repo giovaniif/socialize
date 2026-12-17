@@ -13,6 +13,8 @@
 		2930451730893587CF50132F /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38FDD0190E23E294228518B6 /* SettingsView.swift */; };
 		300FACD74147CD30162C678C /* LoginWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0857E16085497AAB1AA58C8 /* LoginWebView.swift */; };
 		911C84ACFFC8333B5B800C17 /* FocusBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 038C162B98B15B3C850EA148 /* FocusBrowser.swift */; };
+		DBFC70C5FC0740638D824707 /* SampleSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA8AD1306B7741BD8B24BA06 /* SampleSession.swift */; };
+		D42B37B7FB4C408EBEEC3243 /* ProfileSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA8C1CE7EA9A4D1DA2018655 /* ProfileSearch.swift */; };
 		33851B8793E9DE37FCD3B224 /* InstagramURLPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77C6556FA1C97B0D374F390D /* InstagramURLPolicy.swift */; };
 		340DB40266BEC44E7B27BE2F /* FilterSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A67BD7B8973E22BCCF256EE /* FilterSettingsTests.swift */; };
 		3FB0F2E9DAFEC5CD965697CA /* XWebViewStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1723905ED25D2DD409AD1954 /* XWebViewStore.swift */; };
@@ -66,6 +68,8 @@
 		C6174BFD8ECA7139583C5C0F /* InstagramURLPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstagramURLPolicyTests.swift; sourceTree = "<group>"; };
 		D0857E16085497AAB1AA58C8 /* LoginWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginWebView.swift; sourceTree = "<group>"; };
 		038C162B98B15B3C850EA148 /* FocusBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusBrowser.swift; sourceTree = "<group>"; };
+		AA8AD1306B7741BD8B24BA06 /* SampleSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleSession.swift; sourceTree = "<group>"; };
+		EA8C1CE7EA9A4D1DA2018655 /* ProfileSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileSearch.swift; sourceTree = "<group>"; };
 		D5AB4C7AAB5857D0BC0D8983 /* InstagramScriptLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstagramScriptLoader.swift; sourceTree = "<group>"; };
 		D8F86269BB9AA725BA72FFD5 /* HomeScreenIconGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeScreenIconGenerator.swift; sourceTree = "<group>"; };
 		EF2706880041523E50AE3B70 /* XWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XWebView.swift; sourceTree = "<group>"; };
@@ -161,6 +165,8 @@
 				0C07E64904C8D8BBF6214168 /* InstagramWebViewStore.swift */,
 				D0857E16085497AAB1AA58C8 /* LoginWebView.swift */,
 				038C162B98B15B3C850EA148 /* FocusBrowser.swift */,
+				AA8AD1306B7741BD8B24BA06 /* SampleSession.swift */,
+				EA8C1CE7EA9A4D1DA2018655 /* ProfileSearch.swift */,
 				38FDD0190E23E294228518B6 /* SettingsView.swift */,
 				0380D622868524EB4DFD3D8A /* UnifiedFeedView.swift */,
 				EF2706880041523E50AE3B70 /* XWebView.swift */,
@@ -298,6 +304,8 @@
 				D88F2CC29740803D04C966E1 /* InstagramWebViewStore.swift in Sources */,
 				300FACD74147CD30162C678C /* LoginWebView.swift in Sources */,
 				911C84ACFFC8333B5B800C17 /* FocusBrowser.swift in Sources */,
+				DBFC70C5FC0740638D824707 /* SampleSession.swift in Sources */,
+				D42B37B7FB4C408EBEEC3243 /* ProfileSearch.swift in Sources */,
 				2930451730893587CF50132F /* SettingsView.swift in Sources */,
 				C6976E9322A9E2445C48616C /* SocialTab.swift in Sources */,
 				87FCB0863631D2BA16666363 /* SocializeApp.swift in Sources */,
@@ -345,7 +353,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = 827UMZ89C2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Socialize/Resources/Info.plist;
@@ -507,7 +515,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = 827UMZ89C2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Socialize/Resources/Info.plist;
