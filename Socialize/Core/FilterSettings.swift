@@ -100,11 +100,11 @@ final class FilterSettings: ObservableObject {
         didSet { defaults.set(useDesktopUAForDMs, forKey: Keys.useDesktopUAForDMs) }
     }
 
-    // X (Twitter) filters
-    @Published var showInboxAlerts: Bool {
-        didSet { defaults.set(showInboxAlerts, forKey: "socialize.inboxAlerts") }
+    @Published var showInboxBadges: Bool {
+        didSet { defaults.set(showInboxBadges, forKey: "socialize.inboxBadges") }
     }
 
+    // X (Twitter) filters
     @Published var xRepostLimit: RepostLimit {
         didSet { defaults.set(xRepostLimit.rawValue, forKey: Keys.xRepostLimit) }
     }
@@ -144,8 +144,7 @@ final class FilterSettings: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.showInboxAlerts = defaults.object(forKey: "socialize.inboxAlerts") as? Bool
-            ?? defaults.bool(forKey: "socialite.notifications.enabled")
+        self.showInboxBadges = defaults.object(forKey: "socialize.inboxBadges") as? Bool ?? true
         self.blockReelsAndExplore = defaults.object(forKey: Keys.blockReelsAndExplore) as? Bool ?? true
         self.photosOnlyInFeed = defaults.object(forKey: Keys.photosOnlyInFeed) as? Bool ?? false
         self.hideSuggestedAndAds = defaults.object(forKey: Keys.hideSuggestedAndAds) as? Bool ?? true

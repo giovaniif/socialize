@@ -28,11 +28,11 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle(isOn: $settings.showInboxAlerts) {
-                        Label("In-app DM alerts", systemImage: "bell.badge")
+                    Toggle(isOn: $settings.showInboxBadges) {
+                        Label("Unread DM count", systemImage: "number.circle")
                     }
                 } footer: {
-                    Text("Get a banner when the site’s unread count increases while you browse the feed. Shared posts may count as messages.")
+                    Text("Show the unread count from the site on the DMs tab.")
                 }
                 statsSection
                 homeScreenShortcutsSection

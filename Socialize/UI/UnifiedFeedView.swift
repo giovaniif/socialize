@@ -126,8 +126,7 @@ final class UnifiedFeedHostView: UIView {
     }
 
     private func attachStoriesAsScrollHeader() {
-        storiesWebView.removeFromSuperview()
-        dividerView.removeFromSuperview()
+        // Move directly between parents to keep WebKit attached to the window.
 
         // The feed owns vertical drags starting on the compact tray. WebKit
         // still handles horizontal carousels inside the document.
@@ -145,7 +144,6 @@ final class UnifiedFeedHostView: UIView {
     }
 
     private func expandStoriesFullScreen() {
-        storiesWebView.removeFromSuperview()
         dividerView.isHidden = true
 
         storiesWebView.isHidden = false

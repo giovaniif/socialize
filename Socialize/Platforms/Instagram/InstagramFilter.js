@@ -206,6 +206,7 @@
           }
         }
         var result = origFn.apply(this, arguments);
+        syncStoryRoute();
         fullScan = true;
         scheduleClean();
         return result;
@@ -216,6 +217,7 @@
     history.replaceState = guarded(origReplace);
 
     window.addEventListener("popstate", function () {
+      syncStoryRoute();
       var blockReason = isBlockedPath(window.location.href);
       if (blockReason) {
         reportBlocked("navigation", blockReason);
@@ -249,6 +251,7 @@
     var rules = [];
     if (config.mode === "stories") {
       rules.push("html[data-socialite-tray], html[data-socialite-tray] body, html[data-socialite-tray] body > div:first-child { height: 100% !important; min-height: 0 !important; overflow: clip !important; }");
+      rules.push("html[data-socialite-tray] :is(main article, [data-socialite-tray-only]) { display: none !important; }");
       rules.push("html[data-socialite-tray] main { max-height: calc(100vh - 44px) !important; min-height: 0 !important; overflow: clip !important; }");
     }
 
@@ -782,6 +785,126 @@
     };
   }
 
+  var storyCheck;
+  var retriedMedia = new WeakMap();
+
+  function inStory() {
+    return active && /^\/stories\/[^/]+/.test(location.pathname);
+  }
+
+  function checkStoryMedia() {
+    storyCheck = null;
+    if (!inStory()) return;
+    // Only the current slide. Instagram also mounts avatars, adjacent slides
+    // and preloaded videos. Never restart a user's paused video or a MediaSource.
+    var x = innerWidth / 2, y = innerHeight / 2;
+    for (var media of document.querySelectorAll("video, img")) {
+      var box = media.getBoundingClientRect();
+      if (box.width < x || box.height < y || box.left > x || box.right < x ||
+          box.top > y || box.bottom < y || media.closest('[aria-hidden="true"]') ||
+          media.checkVisibility?.({opacityProperty: true, visibilityProperty: true}) === false) continue;
+      var source = media.currentSrc || media.src;
+      if (!source || media.srcObject || /^(blob|data):/.test(source)) continue;
+      var key = location.pathname + "|" + source;
+      if (retriedMedia.get(media) === key) continue;
+      if (media instanceof HTMLImageElement) {
+        if (media.loading === "lazy") media.loading = "eager";
+        if (!media.complete || media.naturalWidth) continue;
+        retriedMedia.set(media, key);
+        // Keep the original signed URL and responsive source selection.
+        var attr = media.hasAttribute("srcset") ? "srcset" : "src";
+        media.setAttribute(attr, media.getAttribute(attr));
+      } else if (media.error || (!media.paused && media.readyState < 2 && !media.buffered.length)) {
+        var playing = !media.paused;
+        retriedMedia.set(media, key);
+        media.load();
+        if (playing) media.play().catch(function () {});
+      }
+    }
+  }
+
+  function scheduleStoryCheck(delay) {
+    clearTimeout(storyCheck);
+    if (inStory()) storyCheck = setTimeout(checkStoryMedia, delay);
+  }
+
+  function storyMediaEvent(event) {
+    if (!inStory() || !event.target.matches?.("video, img")) return;
+    scheduleStoryCheck(event.type === "error" ? 250 : 3200);
+  }
+
+  document.addEventListener("error", storyMediaEvent, true);
+  document.addEventListener("stalled", storyMediaEvent, true);
+  document.addEventListener("waiting", storyMediaEvent, true);
+
+  // Instagram may pop straight back to the tray before mounting a slide.
+  // Keep the tapped identity, never the position: the tray reorders on refresh.
+  if (config.mode === "stories") {
+    var tappedStory = null;
+    var openingStory = null;
+    var storyWatch = null;
+    var cancelStoryWatch = function () {
+      clearTimeout(storyWatch);
+      openingStory = null;
+      tappedStory = null;
+    };
+    var watchFirstFrame = function () {
+      if (!openingStory || !inStory()) return;
+      var ready = Array.from(document.querySelectorAll("video, img")).some(function (media) {
+        var rect = media.getBoundingClientRect();
+        return rect.width >= innerWidth * 0.5 && rect.height >= innerHeight * 0.5 &&
+          rect.left < innerWidth / 2 && rect.right > innerWidth / 2 &&
+          rect.top < innerHeight / 2 && rect.bottom > innerHeight / 2 &&
+          (media.tagName === "VIDEO" ? media.readyState >= 2 : media.naturalWidth > 0);
+      });
+      if (ready || performance.now() - openingStory.started > 5000) {
+        if (ready) postMessage({type:"storyReady"});
+        cancelStoryWatch();
+      } else {
+        storyWatch = setTimeout(watchFirstFrame, 150);
+      }
+    };
+    document.addEventListener("click", function (event) {
+      if (!active || location.pathname !== "/") return;
+      var button = event.target.closest?.('[role="button"],button');
+      if (!button?.querySelector("img,canvas")) return;
+      var name = button.textContent.trim();
+      if (name && name.length <= 100) tappedStory = {name:name, at:performance.now()};
+    }, true);
+    // An intentional close, swipe or keyboard action must always win.
+    for (var eventName of ["pointerdown", "keydown"]) {
+      document.addEventListener(eventName, cancelStoryWatch, true);
+    }
+    window.__SOCIALITE_REOPEN_STORY__ = function (name) {
+      if (!active || location.pathname !== "/" || !document.documentElement.hasAttribute("data-socialite-tray")) return false;
+      var buttons = Array.from(document.querySelectorAll('main [role="button"],main button')).filter(function (button) {
+        return button.textContent.trim() === name && button.querySelector("img,canvas") &&
+          button.getClientRects().length && !button.closest("article");
+      });
+      if (buttons.length !== 1) return false;
+      buttons[0].click();
+      return true;
+    };
+  }
+
+  // Instagram can reuse the same DOM between the tray and the viewer.
+  // Release clipping before it measures the first frame, not on the next scan.
+  function syncStoryRoute() {
+    scheduleStoryCheck(3200);
+    if (config.mode !== "stories") return;
+    if (location.pathname !== "/") document.documentElement?.removeAttribute("data-socialite-tray");
+    if (inStory() && tappedStory && performance.now() - tappedStory.at < 2000) {
+      openingStory = {name:tappedStory.name, started:performance.now()};
+      tappedStory = null;
+      storyWatch = setTimeout(watchFirstFrame, 120);
+    } else if (!inStory() && openingStory) {
+      if (active && location.pathname === "/" && performance.now() - openingStory.started < 5000) {
+        postMessage({type:"storyUnavailable", name:openingStory.name});
+      }
+      cancelStoryWatch();
+    }
+  }
+
   function cleanStoriesOnlyView() {
     var path = (window.location.pathname || "/").toLowerCase();
 
@@ -797,35 +920,17 @@
     // Only strip the feed when on home ("/") with no full-screen modal open.
     if (!document.body) return;
     document.documentElement.toggleAttribute("data-socialite-tray", path === "/" && !hasDialog);
-    if (path !== "/" || hasDialog) {
-      document.documentElement.style.overflow = "";
-      document.body.style.overflow = "";
-      document.documentElement.style.height = "";
-      document.body.style.height = "";
-      return;
-    }
+    if (path !== "/" || hasDialog) return;
 
     if (window.scrollY !== 0) window.scrollTo(0, 0);
-    document.documentElement.style.overflow = "hidden";
-    document.body.style.overflow = "hidden";
-    document.documentElement.style.height = "100%";
-    document.body.style.height = "100%";
-
     var main = document.querySelector("main") || document.body;
-    if (!main) return;
-
-    // Hide every feed post (<article>) below the Stories tray.
-    var articles = main.querySelectorAll("article");
-    articles.forEach(function (article) {
-      hideNode(article);
-    });
 
     // Also hide "Suggested for you" / feed promo sections below stories.
     dirtyCards("main span, main h3, main h4").forEach(function (heading) {
       if (heading.closest("article")) return;
       var text = (heading.textContent || "").trim().toLowerCase();
       if (["suggested for you", "suggested posts", "sugestões para você", "publicações sugeridas"].includes(text)) {
-        hideNode(heading);
+        heading.setAttribute("data-socialite-tray-only", "");
       }
     });
 
@@ -839,7 +944,7 @@
       if (el.tagName !== "DIV" && el.tagName !== "SECTION") return;
       if (getComputedStyle(el).position !== "fixed" || el.querySelector("canvas, main, article, input, textarea")) return;
       var rect = el.getBoundingClientRect();
-      if (rect.top > 40 && rect.height > 12 && rect.height < 120) hideNode(el);
+      if (rect.top > 40 && rect.height > 12 && rect.height < 120) el.setAttribute("data-socialite-tray-only", "");
     });
 
     // Measure the exact bottom of the Stories tray (including usernames below the rings).
@@ -921,7 +1026,7 @@
     var match = label.match(/\d+/) || link.textContent.trim().match(/^\d+\+?$/);
     var count = match ? Math.min(100, parseInt(match[0], 10)) : 0;
     if (lastInboxCount === count) return;
-    postMessage({type:"inboxCount", count:count, increased:lastInboxCount !== undefined && count > lastInboxCount});
+    postMessage({type:"inboxCount", count:count});
     lastInboxCount = count;
   }
 
@@ -935,6 +1040,12 @@
       applyStyle();
 
       if (isAuthContext()) {
+        return;
+      }
+
+      if (inStory()) {
+        // Do not scan or hide the viewer as an app banner or feed card.
+        if (config.mode === "stories") cleanStoriesOnlyView();
         return;
       }
 
@@ -978,6 +1089,7 @@
   };
 
   installHistoryGuard();
+  syncStoryRoute();
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", cleanDOM, { once: true });
@@ -1013,6 +1125,8 @@
   window.__SOCIALITE_VISIBLE__ = function (visible) {
     if (visible === active) return;
     active = visible;
+    if (!visible && config.mode === "stories") cancelStoryWatch();
+    scheduleStoryCheck(3200);
     lastInboxCount = undefined;
     if (!active) {
       badgeObserver.disconnect();

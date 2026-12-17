@@ -58,6 +58,7 @@ struct ContentView: View {
     private var shouldHideFloatingBar: Bool {
         if activePlatform == .instagram {
             guard instagramStore.isAuthenticated, let tab = instagramTab else { return false }
+            if tab == .following, instagramStore.storyRecovery != nil { return true }
             let path = instagramStore.currentPathByTab[tab] ?? ""
             return path.hasPrefix("/direct/t/") || path.hasPrefix("/stories/") ||
                 (tab == .following && instagramStore.isStoriesExpanded &&
@@ -107,6 +108,13 @@ struct ContentView: View {
             .zIndex(11)
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: activeToast)
+        .onChange(of: instagramStore.currentPathByTab[.dms]) { previous, current in
+            // Instagram's inbox back arrow navigates its own page to Home.
+            // Return to our existing feed, keeping its scroll position.
+            if instagramTab == .dms, previous?.hasPrefix("/direct/") == true, current == "/" {
+                instagramSection = .feed
+            }
+        }
         .onChange(of: instagramStore.isAuthenticated) { _, signedIn in
             if !signedIn { mountedInstagram.removeAll() }
         }
@@ -165,10 +173,26 @@ struct ContentView: View {
                         ZStack(alignment: .top) {
                             if tab == .following {
                                 UnifiedFeedView(store: instagramStore)
+                                    .overlay {
+                                        if let recovery = instagramStore.storyRecovery {
+                                            storyRecoveryView(recovery)
+                                        }
+                                    }
                             } else {
                                 InstagramWebView(tab: tab, store: instagramStore)
                                     .padding(.bottom, tab == .dms && !inInstagramThread ? 94 : 0)
                                     .transaction { $0.animation = nil }
+                            }
+                            if visible, tab == .dms, instagramStore.currentPathByTab[.dms] == "/" {
+                                Color(uiColor: .systemBackground)
+                                    .overlay {
+                                        if instagramStore.isLoadingByTab[tab] == true {
+                                            ProgressView()
+                                        } else {
+                                            Button("Open inbox") { instagramStore.goHome(tab: .dms) }
+                                                .buttonStyle(.bordered)
+                                        }
+                                    }
                             }
                             if visible && instagramStore.isLoadingByTab[tab] == true {
                                 progressBar(instagramStore.progressByTab[tab] ?? 0)
@@ -184,6 +208,29 @@ struct ContentView: View {
                 }
             }
         }
+    }
+
+    private func storyRecoveryView(_ recovery: InstagramWebViewStore.StoryRecovery) -> some View {
+        ZStack(alignment: .topLeading) {
+            Color.black
+            VStack(spacing: 16) {
+                if recovery == .refreshing {
+                    ProgressView().tint(.white).accessibilityLabel("Loading story")
+                } else {
+                    Image(systemName: "photo.on.rectangle").font(.largeTitle)
+                    Text("Story unavailable").font(.headline)
+                    Button("Try again") { instagramStore.retryStory() }
+                        .buttonStyle(.bordered)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Button { instagramStore.dismissStoryRecovery() } label: {
+                Image(systemName: "xmark").font(.title3).frame(width: 48, height: 48)
+            }
+            .accessibilityLabel("Close story")
+        }
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
     }
 
     // MARK: - X Surface
@@ -358,7 +405,9 @@ struct ContentView: View {
 
     private var bottomPillRow: some View {
         HStack(spacing: 8) {
-            if isActivePlatformAuthenticated {
+            if activePlatform == .instagram ? instagramStore.isCheckingAuth : xStore.isCheckingAuth {
+                EmptyView()
+            } else if isActivePlatformAuthenticated {
                 floatingTabCapsule
             } else {
                 Button { browsing = true } label: {
@@ -375,7 +424,8 @@ struct ContentView: View {
     }
 
     private var inboxCount: Int {
-        activePlatform == .instagram ? instagramStore.inboxCount : xStore.inboxCount
+        guard settings.showInboxBadges else { return 0 }
+        return activePlatform == .instagram ? instagramStore.inboxCount : xStore.inboxCount
     }
 
     private var composeTab: XTab? {

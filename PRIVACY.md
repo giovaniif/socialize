@@ -16,9 +16,9 @@ WebKit keeps website data, including session cookies, so you can stay signed in.
 
 Browse the web opens a separate, nonpersistent WebKit session. Websites you visit receive requests from your device. The tab does not share your Instagram or X sessions. Tap Done to close it.
 
-## In-app message alerts
+## Unread message counts
 
-Socialize mirrors the unread count displayed on the feed page. Optional banners appear when that count increases while the feed is open. The app does not make separate inbox requests, save message previews or check for messages in the background. Opening DMs loads the service’s own inbox on your device.
+Socialize mirrors the unread count displayed on the feed page. You can hide the badge in Controls. The app does not make separate inbox requests, save message previews or check for messages in the background. Opening DMs loads the service’s own inbox on your device.
 
 ## Media permissions
 

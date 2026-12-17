@@ -567,33 +567,42 @@
     });
   }
 
+  // Mobile X renders the badge as a link beside the menu, sometimes only
+  // as an "Ad from <domain>" attribution below the card. Neither needs a test ID.
+  function isAdTweet(tweet) {
+    if (tweet.querySelector('[data-testid="placementTracking"], a[href*="/i/ads"]')) return true;
+    for (var label of tweet.querySelectorAll('a, span, [dir="auto"]')) {
+      var text = label.textContent.trim().replace(/[\u200b-\u200f\u2060-\u206f\ufeff]/g, "").toLowerCase();
+      if (text.length > 120 || label.closest('[data-testid="tweetText"], [data-testid="User-Name"], [role="group"]')) continue;
+      var link = label.closest("a");
+      if (link && link.target === "_blank" && /^(ad from|anúncio de|anuncio de|publicidad de) [\w.-]+\.[a-z]{2,}$/i.test(text)) return true;
+      if (!AD_LABELS.has(text)) continue;
+      // The badge itself links to the advertiser's profile. A display name
+      // has a similar link, but does not share its container with the menu.
+      if (link) {
+        if (link.parentElement?.childElementCount === 2 && link.parentElement.querySelector("button, [role=button]")) return true;
+        continue;
+      }
+      if (tweet.dataset.testid === "tweet" || label.parentElement?.querySelector("button, [role=button], svg")) return true;
+    }
+    return false;
+  }
+
+  var adRows = new WeakSet();
   function hidePromotedAndSuggestions() {
     if (!config.hidePromotedAndWhoToFollow) return;
 
-    // 1. Structural & label-based Promoted/Ad tweet hiding
-    var tweets = dirtyCards('article');
-    tweets.forEach(function (tweet) {
-      var cell = tweet.closest('[data-testid="cellInnerDiv"]') || tweet;
-      if (cell.getAttribute("data-socialite-hidden") === "1") return;
-
-      // Check placementTracking inside tweet or cell
-      if (cell.querySelector('[data-testid="placementTracking"], a[href*="/i/ads"]')) {
+    dirtyCards("article").forEach(function (tweet) {
+      var wrapper = tweet.closest('div[role="article"]');
+      var row = wrapper?.parentElement;
+      var cell = tweet.closest('[data-testid="cellInnerDiv"]') ||
+        (row?.matches("li") && row.querySelectorAll("article").length === 1 ? row : tweet);
+      if (isAdTweet(tweet) || cell.querySelector('[data-testid="placementTracking"]')) {
+        adRows.add(cell);
         hideNode(cell, "suggested", "Hid X ad");
-        return;
-      }
-
-      // Check metadata spans outside tweetText
-      var spans = tweet.querySelectorAll('span');
-      var permalink = tweet.querySelector('a[href*="/status/"]');
-      for (var i = 0; i < spans.length; i++) {
-        if (spans[i].closest('[data-testid="tweetText"]')) continue;
-        var txt = (spans[i].textContent || "").trim().toLowerCase();
-        if (!tweet.dataset.testid && !spans[i].parentElement?.querySelector('svg') &&
-            !permalink?.parentElement?.parentElement?.contains(spans[i])) continue;
-        if (AD_LABELS.has(txt)) {
-          hideNode(cell, "suggested", "Hid X ad");
-          return;
-        }
+      } else if (adRows.delete(cell)) {
+        // A virtual list can reuse the same row for an ordinary post.
+        cell.removeAttribute("data-socialite-hidden");
       }
     });
 
@@ -601,7 +610,7 @@
     var cells = dirtyCards('[data-testid="cellInnerDiv"]');
     cells.forEach(function (cell) {
       if (cell.getAttribute("data-socialite-hidden") === "1") return;
-      if (cell.querySelector('article[data-testid="tweet"]')) return;
+      if (cell.querySelector("article")) return;
       var txt = (cell.textContent || "").trim().toLowerCase();
       if (!txt || txt.length > 260) return;
       for (var i = 0; i < WHO_TO_FOLLOW_LABELS.length; i++) {
@@ -751,7 +760,7 @@
     var match = label.match(/\d+/) || link.textContent.trim().match(/^\d+\+?$/);
     var count = match ? Math.min(100, parseInt(match[0], 10)) : 0;
     if (lastInboxCount === count) return;
-    postMessage({type:"inboxCount", count:count, increased:lastInboxCount !== undefined && count > lastInboxCount});
+    postMessage({type:"inboxCount", count:count});
     lastInboxCount = count;
   }
 
@@ -810,20 +819,27 @@
     if (!active) return;
     for (var change of mutations) {
       if (change.target.id === STYLE_ID) continue;
+      if (change.type === "characterData") {
+        var label = change.target.parentElement;
+        if (label?.closest("article") && (label.closest("[data-socialite-hidden]") ||
+            (change.target.length <= 120 && (AD_LABELS.has(change.target.data.trim().toLowerCase()) ||
+              label.closest("a[target=_blank]"))))) dirty.add(label);
+        continue;
+      }
       if (change.type === "attributes" || (change.removedNodes.length && change.target.closest("article"))) dirty.add(change.target);
       for (var node of change.addedNodes) {
         if (node.nodeType === 1) dirty.add(node);
         else if (node.parentElement) dirty.add(node.parentElement);
       }
     }
-    scheduleClean();
+    if (dirty.size || mutations.some(change => change.type !== "characterData")) scheduleClean();
   });
 
   function attachObserver() {
     if (!active) return;
     if (!document.documentElement) { setTimeout(attachObserver, 50); return; }
     observer.observe(document.documentElement, {
-      childList: true, subtree: true, attributes: true, attributeFilter: ["aria-selected"]
+      childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-selected"]
     });
   }
 

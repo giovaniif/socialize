@@ -649,10 +649,6 @@ extension XWebViewStore: WKScriptMessageHandler {
         if type == "inboxCount" {
             guard let source = message.webView, source === webViews[.following],
                   visibleTab == .following, let count = body["count"] as? Int, (0...100).contains(count) else { return }
-            if count > inboxCount, body["increased"] as? Bool == true, settings.showInboxAlerts,
-               UIApplication.shared.applicationState == .active {
-                showToast("New message on X")
-            }
             if count != inboxCount { inboxCount = count }
             return
         }

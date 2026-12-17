@@ -144,6 +144,48 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
         "session", "sessions", "security", "challenge", "checkpoint", "login", "fxcal"
     ]
 
+    enum StoryRecovery { case refreshing, unavailable }
+    @Published private(set) var storyRecovery: StoryRecovery?
+    private var retryStoryName: String?
+    private var storyRetry: Task<Void, Never>?
+
+    func dismissStoryRecovery() {
+        storyRetry?.cancel()
+        storyRetry = nil
+        retryStoryName = nil
+        storyRecovery = nil
+    }
+
+    func retryStory() {
+        guard let name = retryStoryName, let view = webViews[.stories], visibleTab == .following else { return }
+        storyRetry?.cancel()
+        storyRecovery = .refreshing
+        view.reloadFromOrigin()
+        storyRetry = Task { [weak self, weak view] in
+            for _ in 0..<36 {
+                try? await Task.sleep(for: .milliseconds(200))
+                guard !Task.isCancelled, let view, self?.storyRecovery == .refreshing else { return }
+                guard !view.isLoading, view.url?.path == "/" else { continue }
+                let opened = try? await view.callAsyncJavaScript(
+                    "return window.__SOCIALITE_REOPEN_STORY__?.(name)",
+                    arguments: ["name": name], in: nil, contentWorld: .page
+                )
+                if opened as? Bool == true {
+                    // The route can disappear again before Instagram paints a frame.
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled, self?.storyRecovery == .refreshing else { return }
+                    if view.url?.path.hasPrefix("/stories/") == true {
+                        self?.dismissStoryRecovery()
+                        return
+                    }
+                    break
+                }
+            }
+            guard !Task.isCancelled else { return }
+            self?.storyRecovery = .unavailable
+        }
+    }
+
     private var visibleTab: InstagramTab?
     @Published var loginProgress: Double = 0
     @Published var loginCanGoBack: Bool = false
@@ -282,9 +324,18 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
         teardownLoginWebView()
     }
 
+    nonisolated static func inboxNeedsRestore(_ url: URL) -> Bool {
+        SocialPlatformID.instagram.owns(host: url.host ?? "") && (url.path.isEmpty || url.path == "/")
+    }
+
     func setVisible(_ visible: Bool, tab: InstagramTab) {
         if visible { visibleTab = tab }
         else if visibleTab == tab { visibleTab = nil }
+        if !visible, tab == .following { dismissStoryRecovery() }
+        if visible, tab == .dms, let view = webViews[.dms], let url = view.url,
+           Self.inboxNeedsRestore(url) {
+            view.load(URLRequest(url: InstagramTab.dms.entryURL))
+        }
         webViews[tab]?.setSurfaceVisible(visible)
         if tab == .following { webViews[.stories]?.setSurfaceVisible(visible) }
     }
@@ -298,6 +349,7 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
     }
 
     private func teardownTabWebViews() {
+        dismissStoryRecovery()
         observations.removeAll()
         for (_, wv) in webViews {
             wv.stopLoading()
@@ -681,13 +733,24 @@ extension InstagramWebViewStore: WKScriptMessageHandler {
             return
         }
 
+        if type == "storyUnavailable" || type == "storyReady" {
+            guard let source = message.webView, source === webViews[.stories], visibleTab == .following else { return }
+            if type == "storyReady" {
+                if storyRecovery != nil { dismissStoryRecovery() }
+            } else if let name = body["name"] as? String, !name.isEmpty, name.count <= 100 {
+                if retryStoryName == name {
+                    storyRetry?.cancel()
+                    storyRecovery = .unavailable
+                } else {
+                    retryStoryName = name
+                    retryStory()
+                }
+            }
+            return
+        }
         if type == "inboxCount" {
             guard let source = message.webView, source === webViews[.following],
                   visibleTab == .following, let count = body["count"] as? Int, (0...100).contains(count) else { return }
-            if count > inboxCount, body["increased"] as? Bool == true, settings.showInboxAlerts,
-               UIApplication.shared.applicationState == .active {
-                showToast("New message on Instagram")
-            }
             if count != inboxCount { inboxCount = count }
             return
         }

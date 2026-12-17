@@ -246,7 +246,7 @@ final class WebFilterTests: XCTestCase {
             let instagram = host == "www.instagram.com"
             let stub = WKUserScript(source: """
                 window.counts=[];
-                const handler={postMessage(m){ if(m.type==="inboxCount") counts.push(m.count+":"+m.increased) }};
+                const handler={postMessage(m){ if(m.type==="inboxCount") counts.push(m.increased === undefined ? m.count : -1) }};
                 Object.defineProperty(window, "webkit", {value:{messageHandlers:{socialite:handler,socialiteX:handler}}});
                 """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
             let scripts = instagram ? InstagramScriptLoader.makeUserScripts(configJSON: "{}") : XScriptLoader.makeUserScripts(configJSON: "{}")
@@ -270,7 +270,7 @@ final class WebFilterTests: XCTestCase {
                 await wait();
                 return window.counts;
                 """, arguments: [:], in: nil, contentWorld: .page)
-            XCTAssertEqual(result as? [String], ["2:false","3:true","4:true","0:false","5:false"], host)
+            XCTAssertEqual(result as? [Int], [2,3,4,0,5], host)
         }
     }
 
@@ -373,5 +373,156 @@ extension WebFilterTests {
             return [heldFeed, opened, heldList, returned];
             """, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(result as? [Bool], [true, true, true, true])
+    }
+}
+
+extension WebFilterTests {
+    func testMobileAdsAndRecycledRows() async throws {
+        let view = try await page(host: "x.com", html: """
+            <ul>
+              <li id="paid"><div role="article"><div></div><article role="none">
+                <div><a href="/company">Company</a><div><a id="label" href="/company">Ad</a><button><svg></svg></button></div></div>
+                <div>Offer</div>
+              </article></div></li>
+              <li id="other"><div role="article"><article role="none">
+                <a href="/somebody">Ad</a><div><span>Ad</span></div><a href="/someone/status/2">1m</a>
+              </article></div></li>
+              <li id="card"><div role="article"><article role="none">
+                <div><a href="https://example.org" target="_blank">Ad from example.org</a></div>
+              </article></div></li>
+            </ul>
+            """, scripts: XScriptLoader.makeUserScripts(configJSON: "{}"))
+        let result = try await view.callAsyncJavaScript("""
+            const visible = id => getComputedStyle(document.getElementById(id)).display !== "none";
+            const tick = () => new Promise(r => setTimeout(r,180));
+            const states = [visible("paid"), visible("other"), visible("card")];
+            const text = document.getElementById("label").firstChild;
+            text.data = "Normal link";
+            await tick();
+            states.push(visible("paid"));
+            text.data = "Anúncio";
+            await tick();
+            states.push(visible("paid"));
+            window.__SOCIALITE_X_UPDATE_CONFIG__({hidePromotedAndWhoToFollow:false});
+            states.push(visible("paid"),visible("card"));
+            return states;
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [Bool], [false,true,false,true,false,true,true])
+    }
+
+    func testStoryOpensBeforeNextCleanupAndKeepsSiteStyles() async throws {
+        let view = try await page(host: "www.instagram.com", html: """
+            <body style="height:90%;overflow:auto"><main><article><img id="photo"
+            src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="
+            style="width:100vw;height:100vh"></article></main></body>
+            """, scripts: InstagramScriptLoader.makeUserScripts(configJSON: #"{"mode":"stories"}"#))
+        let result = try await view.callAsyncJavaScript("""
+            const photo = document.querySelector("#photo");
+            const tray = () => document.documentElement.hasAttribute("data-socialite-tray");
+            const hidden = !photo.getClientRects().length;
+            history.pushState({}, "", "/stories/test/42/");
+            const opened = !tray() && photo.getClientRects().length > 0;
+            await photo.decode();
+            await new Promise(r => setTimeout(r,180));
+            const displayed = photo.naturalWidth === 1 && photo.getClientRects().length > 0;
+            const preserved = document.body.style.overflow === "auto" && document.body.style.height === "90%";
+            history.replaceState({}, "", "/");
+            await new Promise(r => setTimeout(r,180));
+            return [hidden,opened,displayed,preserved,tray() && !photo.getClientRects().length];
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [Bool], [true,true,true,true,true])
+    }
+}
+
+extension WebFilterTests {
+    func testStoryRetriesOnlyFailedForegroundMediaOnceAndCancelsOnExit() async throws {
+        let view = try await page(host: "www.instagram.com", html: """
+            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <style>video,img{position:fixed;inset:0;width:100vw;height:100vh}</style>
+            <video id="movie"></video><video id="paused"></video>
+            <img id="photo"><img id="next" style="left:105vw">
+            """, scripts: InstagramScriptLoader.makeUserScripts(configJSON: #"{"mode":"stories"}"#))
+        let result = try await view.callAsyncJavaScript("""
+            const [movie,paused,photo,next] = document.querySelectorAll("video,img");
+            const counts = [0,0,0,0];
+            let src = "https://media.invalid/file";
+            // Simulate WebKit's error state without contacting the network.
+            [movie,paused,photo,next].forEach((el,i) => {
+              Object.defineProperty(el, "currentSrc", {get: () => src});
+              if (el.tagName === "VIDEO") {
+                Object.defineProperty(el, "error", {value: i===0 ? {code:2} : null});
+                el.load = () => counts[i]++;
+              } else {
+                el.setAttribute = () => counts[i]++;
+              }
+            });
+            const fail = () => movie.dispatchEvent(new Event("error"));
+            const tick = () => new Promise(r => setTimeout(r,420));
+            history.pushState({}, "", "/stories/test/1/");
+            fail(); await tick(); fail(); await tick();
+            const first = counts.join(",");
+            src += "2";
+            fail(); history.replaceState({}, "", "/stories/test/2/");
+            window.__SOCIALITE_VISIBLE__(false);
+            await tick();
+            const background = counts.join(",");
+            window.__SOCIALITE_VISIBLE__(true);
+            fail(); await tick();
+            const resumed = counts.join(",");
+            src += "3";
+            fail(); history.replaceState({}, "", "/");
+            await tick();
+            return [first,background,resumed,counts.join(",")];
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [String], ["1,0,1,0","1,0,1,0","2,0,2,0","2,0,2,0"])
+    }
+}
+
+extension WebFilterTests {
+    func testInboxOnlyRestoresFromInstagramHome() {
+        for url in ["https://www.instagram.com/", "https://instagram.com/?variant=following"] {
+            XCTAssertTrue(InstagramWebViewStore.inboxNeedsRestore(URL(string: url)!))
+        }
+        for url in ["https://www.instagram.com/direct/inbox/", "https://www.instagram.com/direct/t/42/",
+                    "https://www.instagram.com/accounts/login/", "https://example.org/"] {
+            XCTAssertFalse(InstagramWebViewStore.inboxNeedsRestore(URL(string: url)!))
+        }
+    }
+
+    func testStoryRecoveryOnlyForUnexpectedReturnAndSameAccount() async throws {
+        let stub = WKUserScript(source: """
+            window.events = [];
+            const handler = {postMessage(m){ if(m.type === "storyUnavailable") events.push(m.name) }};
+            Object.defineProperty(window, "webkit", {value:{messageHandlers:{socialite:handler}}});
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        let view = try await page(host: "www.instagram.com", html: """
+            <main>
+            <div role="button" onclick="history.pushState({}, '', '/stories/alice/')"><canvas></canvas>alice</div>
+            <div role="button" onclick="history.pushState({}, '', '/stories/bob/')"><canvas></canvas>bob</div>
+            </main>
+            """, scripts: [stub] + InstagramScriptLoader.makeUserScripts(configJSON: #"{"mode":"stories"}"#))
+        let result = try await view.callAsyncJavaScript("""
+            const open = window.__SOCIALITE_REOPEN_STORY__;
+            const main = document.querySelector('main');
+            const wait = () => new Promise(r=>setTimeout(r,145));
+            main.firstElementChild.click();
+            history.replaceState({}, "", "/");
+            await wait();
+            main.prepend(main.lastElementChild);
+            const missing = open("unknown");
+            const retry = open("alice") && location.pathname === "/stories/alice/";
+            document.dispatchEvent(new Event("pointerdown"));
+            history.replaceState({}, "", "/");
+            await wait();
+            main.firstElementChild.click();
+            window.__SOCIALITE_VISIBLE__(false);
+            history.replaceState({}, "", "/");
+            window.__SOCIALITE_VISIBLE__(true);
+            await wait();
+            main.append(main.lastElementChild.cloneNode(true));
+            const ambiguous = open("alice");
+            return [!missing, retry, events.join(",")==="alice", !ambiguous];
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [Bool], [true,true,true,true])
     }
 }

@@ -44,8 +44,16 @@ Social networks are still how we keep up with real friends — Stories, photos, 
 - Each tab keeps its page and scroll position. Returning to a loaded tab resumes where you left off. Tap the selected tab again to return to its start.
 - In **Controls → X → Reposts per person**, choose **All**, **None**, **Top 1** (default) or **Top 2**. Socialize compares reposts rendered together in Following using the reaction counts and timestamps on the page. Posts stay in chronological order.
 - Instagram Stories scroll with the Following feed. Swipe horizontally across the tray to browse stories.
-- **Home Screen App Icons & iOS Shortcuts**: Uninstall the official Instagram and X apps completely. Socialize registers native `AppIntents` (`Open Instagram`, `Open X`, `Open Instagram DMs`, `Open X DMs`) and saves crisp 1024×1024 Instagram & X icons to your Photos in one tap so you can put familiar launchers right on your Home Screen.
-- Filters run on your device. In-app DM alerts use changes to the site’s unread badge. They can include shared posts and require the feed to be open. Socialize does not poll inboxes or send background alerts. See the [privacy policy](PRIVACY.md).
+- In Controls, save a launcher icon to Photos and use Shortcuts to open a feed or inbox from your Home Screen.
+- Filters run on your device. The DMs tab mirrors the site’s unread badge while you browse the feed. Socialize does not poll inboxes or send background alerts. See the [privacy policy](PRIVACY.md).
+
+## Screenshots
+
+<p align="center">
+  <img width="30%" src="docs/appstore-screenshots/build-5/01-instagram-5.jpg" alt="Instagram filters and message badge settings">
+  <img width="30%" src="docs/appstore-screenshots/build-5/02-x-5.jpg" alt="X filters and repost limits">
+  <img width="30%" src="docs/appstore-screenshots/build-5/03-browser-5.jpg" alt="Temporary browser with image and video controls">
+</p>
 
 ## Architecture
 
@@ -75,7 +83,7 @@ Socialize/
     ├── UnifiedFeedView.swift        # UIKit host for Stories and Following
     ├── InstagramWebViewStore.swift  # Instagram session, tab state and live filter settings
     ├── XWebViewStore.swift          # X authentication and persistent tab navigation
-    └── SettingsView.swift           # Controls, in-app alerts and shortcuts
+    └── SettingsView.swift           # Controls, unread badges and shortcuts
 ```
 
 ---
