@@ -15,7 +15,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/iOS-17%2B%20%7C%20iOS%2026%20Liquid%20Glass-4F46E5?style=flat-square&logo=apple" alt="iOS 17+" />
   <img src="https://img.shields.io/badge/Swift-5.9%20%2B%20SwiftUI-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 5.9" />
-  <img src="https://img.shields.io/badge/Privacy-100%25%20On--Device-16A34A?style=flat-square" alt="100% On-Device" />
+  <img src="https://img.shields.io/badge/Filters-On--Device-16A34A?style=flat-square" alt="On-device filters" />
   <img src="https://img.shields.io/badge/License-MIT-64748B?style=flat-square" alt="MIT License" />
 </p>
 
@@ -45,7 +45,15 @@ Social networks are still how we keep up with real friends — Stories, photos, 
 - In **Controls → X → Reposts per person**, choose **All**, **None**, **Top 1** (default) or **Top 2**. For each new batch in Following, Socialize ranks reposts from the same account using likes, replies, reposts and age. It keeps the remaining posts in chronological order. Pull to refresh after changing the limit.
 - Instagram Stories scroll with the Following feed. Swipe horizontally across the tray to browse stories.
 - **Home Screen App Icons & iOS Shortcuts**: Uninstall the official Instagram and X apps completely. Socialize registers native `AppIntents` (`Open Instagram`, `Open X`, `Open Instagram DMs`, `Open X DMs`) and saves crisp 1024×1024 Instagram & X icons to your Photos in one tap so you can put familiar launchers right on your Home Screen.
-- **100% On-Device Privacy**: No servers, no analytics, no credential proxying. You sign in directly on `instagram.com` and `x.com` inside Apple's sandboxed `WKWebsiteDataStore`. Read [PRIVACY.md](PRIVACY.md).
+- Filters run on your device. Sign-in and inbox checks connect directly to the services you use. See the [privacy policy](PRIVACY.md).
+
+## Controls on iPhone
+
+<p align="center">
+  <img src="docs/appstore-screenshots/build-3/01-instagram.jpg" alt="Instagram feed filters" width="30%" />
+  <img src="docs/appstore-screenshots/build-3/02-x.jpg" alt="X repost limits" width="30%" />
+  <img src="docs/appstore-screenshots/build-3/03-notifications.jpg" alt="Message alert settings" width="30%" />
+</p>
 
 ---
 
