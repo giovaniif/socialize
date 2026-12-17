@@ -2,19 +2,15 @@ import SwiftUI
 
 @main
 struct SocializeApp: App {
-    @Environment(\.scenePhase) private var scenePhase
-
     @StateObject private var settings: FilterSettings
     @StateObject private var instagramStore: InstagramWebViewStore
     @StateObject private var xStore: XWebViewStore
-    @StateObject private var notificationManager: DMNotificationManager
 
     init() {
         let settings = FilterSettings()
         _settings = StateObject(wrappedValue: settings)
         _instagramStore = StateObject(wrappedValue: InstagramWebViewStore(settings: settings))
         _xStore = StateObject(wrappedValue: XWebViewStore(settings: settings))
-        _notificationManager = StateObject(wrappedValue: DMNotificationManager())
     }
 
     var body: some Scene {
@@ -22,16 +18,12 @@ struct SocializeApp: App {
             ContentView(
                 settings: settings,
                 instagramStore: instagramStore,
-                xStore: xStore,
-                notificationManager: notificationManager
+                xStore: xStore
             )
             .onOpenURL { url in
                 if let route = Self.parseDeepLink(url) {
                     NotificationCenter.default.post(name: .socialiteNavigateToRoute, object: route)
                 }
-            }
-            .onChange(of: scenePhase) { _, newPhase in
-                notificationManager.handleScenePhaseChange(newPhase == .active)
             }
         }
     }

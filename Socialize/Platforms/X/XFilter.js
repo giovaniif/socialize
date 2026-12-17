@@ -177,181 +177,64 @@
   }
 
   // -------------------------------------------------------------------------
-  // Layer 1: Network-Level GraphQL / REST Ad Pruner & Own-Handle Extractor
-  // -------------------------------------------------------------------------
-  function isPromotedEntry(entry) {
-    if (!entry || typeof entry !== "object") return false;
-    var eid = String(entry.entryId || "").toLowerCase();
-    if (
-      eid.indexOf("promoted-tweet-") === 0 ||
-      eid.indexOf("promoted-") === 0 ||
-      eid.indexOf("who-to-follow-") === 0 ||
-      eid.indexOf("who-to-subscribe-") === 0 ||
-      eid.indexOf("tweetdetailrelatedtweets-") === 0
-    ) {
-      return true;
-    }
-    var content = entry.content;
-    if (!content || typeof content !== "object") return false;
-    if (content.itemContent && content.itemContent.promotedMetadata) return true;
-    if (content.content && (content.content.promotedMetadata || content.content.promotion)) return true;
-    if (content.promotedMetadata || content.promotion) return true;
-    return false;
+  // Rank only new cards that arrive together. Keep decisions stable if a virtual
+  // list recycles a row or changes its reaction counts during a scroll.
+  var reposts = new Map();
+  function displayedCount(tweet, name, position) {
+    var button = tweet.querySelector('[data-testid="' + name + '"], [data-testid="un' + name + '"]');
+    // The mobile site exposes reaction counts via accessible buttons.
+    if (!button) button = tweet.querySelectorAll('[role="group"] button')[position];
+    var label = button?.getAttribute("aria-label") || button?.textContent || "";
+    var match = label.match(/([0-9]+(?:[.,][0-9]+)?)\s*(milhões|mil|[km])\b/i);
+    if (!match) return Number(label.replace(/[^0-9]/g, "")) || 0;
+    return parseFloat(match[1].replace(",", ".")) * (/^(?:m|milhões)$/i.test(match[2]) ? 1e6 : 1e3);
   }
 
-  // Decide before X measures its virtualized rows. Never remove a rendered
-  // repost as a better candidate arrives or reorder the original timeline.
-  function weakerReposts(entries, limit, now) {
-    var rejected = new Set();
-    if (limit < 0) return rejected;
-    var groups = new Map();
-    entries.forEach(function (entry, index) {
-      var result = entry?.content?.itemContent?.tweet_results?.result;
-      var tweet = result?.tweet || result;
-      var repost = tweet?.legacy?.retweeted_status_results?.result ||
-        tweet?.legacy?.retweeted_status_result?.result || tweet?.retweeted_status_result?.result;
-      if (!repost || (config.hidePromotedAndWhoToFollow && isPromotedEntry(entry))) return;
-      if (limit === 0) { rejected.add(index); return; }
-      var user = tweet.legacy?.user_id_str || tweet.core?.user_results?.result?.rest_id;
-      if (!user) return;
-      var source = repost.tweet || repost;
-      var original = source.counts || source.legacy;
-      if (!original) return;
-      var created = Number(source.details?.created_at_ms) || Date.parse(source.legacy?.created_at || source.created_at);
-      var hours = Number.isFinite(created) ? Math.max(0, (now - created) / 3600000) : 0;
-      var interactions = (Number(original.favorite_count) || 0) +
-        2 * (Number(original.retweet_count) || 0) + 2 * (Number(original.reply_count) || 0);
-      var score = interactions / Math.pow(2 + hours, 0.75);
-      if (!groups.has(user)) groups.set(user, []);
-      groups.get(user).push({ index: index, score: score });
-    });
-    groups.forEach(function (items) {
-      items.sort(function (a, b) { return b.score - a.score || a.index - b.index; });
-      items.slice(limit).forEach(function (item) { rejected.add(item.index); });
-    });
-    return rejected;
-  }
-
-  function pruneXTimelineJSON(obj, following) {
-    var removed = 0;
-    var ads = config.hidePromotedAndWhoToFollow;
-    var now = Date.now();
-    function walk(node) {
-      if (!node || typeof node !== "object") return;
-      if (!Array.isArray(node.entries)) {
-        Object.keys(node).forEach(function (key) { walk(node[key]); });
+  function filterDisplayedReposts() {
+    var limit = config.repostLimit;
+    var enabled = config.mode === "following" && limit >= 0 && ["/", "/home"].includes(location.pathname);
+    if (!enabled && !fullScan) return;
+    var batches = new Map();
+    dirtyCards('article').forEach(function (tweet) {
+      var cell = tweet.closest('[data-testid="cellInnerDiv"]') || tweet;
+      var header = tweet.firstElementChild;
+      var context = enabled && (tweet.querySelector('[data-testid="socialContext"]') ||
+        (header?.querySelector("svg") && header.querySelector("a[href]") && header));
+      var label = context && context.textContent.trim().toLowerCase();
+      var time = tweet.querySelector('time[datetime]');
+      var permalink = time?.closest('a[href*="/status/"]') || tweet.querySelector('a[href*="/status/"]');
+      var url = permalink?.pathname;
+      var person = context && (context.closest('a[href]') || context.querySelector('a[href]'))?.pathname;
+      if (!label || !/\b(reposted|retweeted|repostou|retuitou|republicou|reposteó|republicó)$/i.test(label) || !url) {
+        cell.removeAttribute("data-socialite-repost");
         return;
       }
-      var rejected = following ? weakerReposts(node.entries, config.repostLimit, now) : new Set();
-      node.entries = node.entries.filter(function (entry, index) {
-        if (rejected.has(index) || (ads && isPromotedEntry(entry))) {
-          removed++;
-          return false;
-        }
-        if (ads && Array.isArray(entry?.content?.items)) {
-          entry.content.items = entry.content.items.filter(function (sub) {
-            var promo = isPromotedEntry(sub) || sub?.item?.itemContent?.promotedMetadata ||
-              sub?.item?.content?.promotion;
-            if (promo) removed++;
-            return !promo;
-          });
-        }
-        return true;
+      var key = (person || label) + "|" + url;
+      if (reposts.has(key)) {
+        cell.toggleAttribute("data-socialite-repost", reposts.get(key));
+        return;
+      }
+      var relative = permalink.textContent.trim().match(/^(\d+)\s*(s|min|m|h|d)$/i);
+      var age = relative ? Number(relative[1]) * ({s:1/3600,min:1/60,m:1/60,h:1,d:24})[relative[2].toLowerCase()] :
+        Math.max(0, (Date.now() - Date.parse(time?.dateTime)) / 3600000) || 0;
+      var score = (displayedCount(tweet, "like", 2) + 2 * displayedCount(tweet, "retweet", 1) +
+                   2 * displayedCount(tweet, "reply", 0)) / Math.pow(age + 2, 0.75);
+      var group = person || label;
+      if (!batches.has(group)) batches.set(group, []);
+      batches.get(group).push({key, cell, score});
+    });
+    batches.forEach(function (rows) {
+      rows.sort(function (a, b) { return b.score - a.score; });
+      rows.forEach(function (row, i) {
+        var hidden = i >= limit;
+        row.cell.toggleAttribute("data-socialite-repost", hidden);
+        reposts.set(row.key, hidden);
+        if (hidden) reportBlocked("suggested", "Filtered repost", row.cell);
+        if (reposts.size > 500) reposts.delete(reposts.keys().next().value);
       });
-    }
-    walk(obj);
-    if (removed) postMessage({ type: "blocked", category: "suggested", count: removed });
-    return removed > 0;
+    });
   }
 
-  function tryExtractOwnHandleFromJSON(urlStr, text) {
-    if (lastReportedProfilePath || !text) return;
-    try {
-      // 1. Direct account/settings.json response
-      if (urlStr.indexOf("account/settings") !== -1) {
-        var m = text.match(/"screen_name"\s*:\s*"([a-zA-Z0-9_]{1,20})"/);
-        if (m) {
-          reportProfilePathIfValid("/" + m[1]);
-          return;
-        }
-      }
-    } catch (_) {}
-  }
-
-  function shouldInspectAPIURL(urlStr) {
-    return /\/(HomeLatestTimeline|HomeTimeline|TweetDetail|UserTweets|Viewer|account\/settings|2\/timeline)(?:Query)?(?:[.?/]|$)/.test(urlStr);
-  }
-
-  function filteredResponse(url, text) {
-    if (!text) return null;
-    if (url.includes("account/settings")) tryExtractOwnHandleFromJSON(url, text);
-    var following = config.mode === "following" && /\/HomeLatestTimeline(?:Query)?(?:[?/]|$)/.test(url) &&
-      config.repostLimit >= 0 && /"retweeted_status_results?"/.test(text);
-    if (!following && !(config.hidePromotedAndWhoToFollow &&
-        /promoted|who-to-follow-|who-to-subscribe-|tweetdetailrelatedtweets-/i.test(text))) return null;
-    var parsed = JSON.parse(text);
-    return pruneXTimelineJSON(parsed, following) ? parsed : null;
-  }
-
-  function installNetworkInterceptor() {
-    // Patch fetch
-    if (typeof window.fetch === "function") {
-      var origFetch = window.fetch;
-      window.fetch = function (input, init) {
-        var urlStr = typeof input === "string" ? input : (input && input.url) || "";
-        return origFetch.apply(this, arguments).then(function (response) {
-          if (!shouldInspectAPIURL(urlStr)) return response;
-          try {
-            var cloned = response.clone();
-            return cloned.text().then(function (text) {
-              var parsed = filteredResponse(urlStr, text);
-              if (parsed) {
-                var headers = new Headers(response.headers);
-                headers.delete("content-length");
-                return new Response(JSON.stringify(parsed), {
-                  status: response.status, statusText: response.statusText, headers: headers,
-                });
-              }
-              return response;
-            }).catch(function () {
-              return response;
-            });
-          } catch (_) {
-            return response;
-          }
-        });
-      };
-    }
-
-    // Patch XMLHttpRequest (X web still uses XHR for several GraphQL endpoints!)
-    var origOpen = XMLHttpRequest.prototype.open;
-    var origSend = XMLHttpRequest.prototype.send;
-    XMLHttpRequest.prototype.open = function (method, url) {
-      this.__socialiteURL = typeof url === "string" ? url : "";
-      return origOpen.apply(this, arguments);
-    };
-    XMLHttpRequest.prototype.send = function () {
-      var xhr = this;
-      var urlStr = xhr.__socialiteURL || "";
-      if (shouldInspectAPIURL(urlStr)) {
-        xhr.addEventListener("readystatechange", function () {
-          if (xhr.readyState !== 4 || xhr.status < 200 || xhr.status >= 300) return;
-          try {
-            var json = xhr.responseType === "json";
-            var text = json ? JSON.stringify(xhr.response) : xhr.responseText;
-            var filtered = filteredResponse(urlStr, text);
-            if (!filtered) return;
-            var value = json ? filtered : JSON.stringify(filtered);
-            Object.defineProperty(xhr, "response", { configurable: true, value: value });
-            if (!json) Object.defineProperty(xhr, "responseText", { configurable: true, value: value });
-          } catch (_) {}
-        }, true);
-      }
-      return origSend.apply(this, arguments);
-    };
-  }
-
-  // -------------------------------------------------------------------------
   // Layer 2: SPA History Guard
   // -------------------------------------------------------------------------
   function installHistoryGuard() {
@@ -393,7 +276,7 @@
   // Layer 3: CSS + DOM Purifier (keeps X's native nav off-screen so SPA clicks work!)
   // -------------------------------------------------------------------------
   function buildCSS() {
-    var rules = [];
+    var rules = ['[data-socialite-repost] { display: none !important; }'];
     rules.push('[data-socialite-hidden="1"] { display: none !important; }');
 
     // Keep X's bottom nav bar mounted off-screen (instead of display:none) so we can
@@ -688,7 +571,7 @@
     if (!config.hidePromotedAndWhoToFollow) return;
 
     // 1. Structural & label-based Promoted/Ad tweet hiding
-    var tweets = dirtyCards('article[data-testid="tweet"]');
+    var tweets = dirtyCards('article');
     tweets.forEach(function (tweet) {
       var cell = tweet.closest('[data-testid="cellInnerDiv"]') || tweet;
       if (cell.getAttribute("data-socialite-hidden") === "1") return;
@@ -700,10 +583,13 @@
       }
 
       // Check metadata spans outside tweetText
-      var spans = tweet.querySelectorAll("span");
+      var spans = tweet.querySelectorAll('span');
+      var permalink = tweet.querySelector('a[href*="/status/"]');
       for (var i = 0; i < spans.length; i++) {
         if (spans[i].closest('[data-testid="tweetText"]')) continue;
         var txt = (spans[i].textContent || "").trim().toLowerCase();
+        if (!tweet.dataset.testid && !spans[i].parentElement?.querySelector('svg') &&
+            !permalink?.parentElement?.parentElement?.contains(spans[i])) continue;
         if (AD_LABELS.has(txt)) {
           hideNode(cell, "suggested", "Hid X ad");
           return;
@@ -844,6 +730,31 @@
     return cards;
   }
 
+  // Only mirror the unread count rendered by the site's own navigation.
+  // Never open the inbox, read message text or make a network request.
+  var lastInboxCount;
+  var inboxLink;
+  var badgeObserver = new MutationObserver(syncInboxBadge);
+  function syncInboxBadge() {
+    if (!active || config.mode !== "following") return;
+    var link = inboxLink?.isConnected ? inboxLink : document.querySelector('a[href="/i/chat"],a[href="/messages"]');
+    if (inboxLink !== link) {
+      badgeObserver.disconnect();
+      inboxLink = link;
+      if (link) badgeObserver.observe(link, {
+        childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label"]
+      });
+    }
+    if (!link) return;
+    var badge = link.querySelector('[aria-label*="Direct messaging" i],[aria-label*="unread" i],[aria-label*="não lida" i]');
+    var label = badge?.getAttribute("aria-label") || link.getAttribute("aria-label") || "";
+    var match = label.match(/\d+/) || link.textContent.trim().match(/^\d+\+?$/);
+    var count = match ? Math.min(100, parseInt(match[0], 10)) : 0;
+    if (lastInboxCount === count) return;
+    postMessage({type:"inboxCount", count:count, increased:lastInboxCount !== undefined && count > lastInboxCount});
+    lastInboxCount = count;
+  }
+
   function cleanDOM() {
     if (cleanTimer !== null) clearTimeout(cleanTimer);
     cleanTimer = null;
@@ -857,12 +768,14 @@
 
       if (isAuthContext()) return;
 
+      syncInboxBadge();
       syncComposeLauncher();
       detectOwnProfile();
       hideXBottomBarFallback();
       hideAppNagBanners();
       enforceFollowingTab();
       hidePromotedAndSuggestions();
+      filterDisplayedReposts();
     } finally {
       dirty.clear();
       fullScan = false;
@@ -876,14 +789,15 @@
   }
 
   window.__SOCIALITE_X_UPDATE_CONFIG__ = function (nextConfig) {
+    if (nextConfig?.repostLimit !== undefined && nextConfig.repostLimit !== config.repostLimit) reposts.clear();
     config = Object.assign(config, nextConfig || {});
     lastAppliedCSS = null;
     fullScan = true;
+    document.querySelectorAll("[data-socialite-repost]").forEach(el => el.removeAttribute("data-socialite-repost"));
     resetAllHiddenNodes();
     cleanDOM();
   };
 
-  installNetworkInterceptor();
   installHistoryGuard();
 
   if (document.readyState === "loading") {
@@ -896,7 +810,7 @@
     if (!active) return;
     for (var change of mutations) {
       if (change.target.id === STYLE_ID) continue;
-      if (change.type === "attributes") dirty.add(change.target);
+      if (change.type === "attributes" || (change.removedNodes.length && change.target.closest("article"))) dirty.add(change.target);
       for (var node of change.addedNodes) {
         if (node.nodeType === 1) dirty.add(node);
         else if (node.parentElement) dirty.add(node.parentElement);
@@ -916,7 +830,10 @@
   window.__SOCIALITE_VISIBLE__ = function (visible) {
     if (visible === active) return;
     active = visible;
+    lastInboxCount = undefined;
     if (!active) {
+      badgeObserver.disconnect();
+      inboxLink = null;
       observer.disconnect();
       dirty.clear();
       clearTimeout(cleanTimer);

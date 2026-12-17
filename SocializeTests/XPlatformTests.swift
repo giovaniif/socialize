@@ -145,6 +145,34 @@ final class WebFilterTests: XCTestCase {
         throw URLError(.timedOut)
     }
 
+    func testBrowserAcceptsSecureWebAddressesOnly() {
+        XCTAssertEqual(BrowserSession.destination(" example.org/path?x=1 ")?.absoluteString, "https://example.org/path?x=1")
+        XCTAssertEqual(BrowserSession.destination("https://example.org")?.host, "example.org")
+        for invalid in ["", "file:///private/file", "http://example.org", "javascript:alert(1)",
+                        "https://user:password@example.org", "instagram://profile", "not a website"] {
+            XCTAssertNil(BrowserSession.destination(invalid), invalid)
+        }
+    }
+
+    func testBrowserIsolationAndLiveMediaFilters() async throws {
+        let browser = BrowserSession()
+        XCTAssertFalse(browser.page.configuration.websiteDataStore.isPersistent)
+        let page = browser.page
+        page.loadHTMLString("<main><video></video><img></main>", baseURL: URL(string:"https://example.org/"))
+        for _ in 0..<100 {
+            if !page.isLoading, page.url?.host == "example.org" { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let source = "['video','img'].map(tag => getComputedStyle(document.querySelector(tag)).display==='none')"
+        let before = try await page.evaluateJavaScript(source)
+        XCTAssertEqual(before as? [Bool], [true, false])
+        browser.hideVideos = false
+        browser.hideImages = true
+        let after = try await page.evaluateJavaScript(source)
+        XCTAssertEqual(after as? [Bool], [false, true])
+        XCTAssertFalse(page.configuration.userContentController.userScripts.contains { $0.source.contains("socialiteX") })
+    }
+
     func testComposeActionOnlyOpensTheFloatingLauncher() async throws {
         let view = try await page(host: "x.com", html: """
             <div style="position:sticky">
@@ -174,40 +202,76 @@ final class WebFilterTests: XCTestCase {
         XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 8))
     }
 
-    func testRepostRankingWithCurrentAndLegacyPayloads() async throws {
+    func testRankRenderedRepostsWithoutChangingNetworkAPIs() async throws {
         let stub = WKUserScript(source: """
-            window.fetch = async () => new Response(JSON.stringify({data:{instructions:[{entries:window.rows}]}}));
+            window.originalAPIs = [fetch, XMLHttpRequest.prototype.open, XMLHttpRequest.prototype.send];
             """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
-        let scripts = [stub] + XScriptLoader.makeUserScripts(configJSON: "{}")
-        let view = try await page(host: "x.com", html: "<main></main>", scripts: scripts)
+        let view = try await page(host: "x.com", html: "<main></main>",
+                                  scripts: [stub] + XScriptLoader.makeUserScripts(configJSON: "{}"))
         let value = try await view.callAsyncJavaScript("""
-            function row(id, person, likes, hours, legacy = false) {
-              const timestamp = Date.now() - hours * 3600000;
-              const result = legacy
-                ? {legacy:{user_id_str:person,retweeted_status_result:{result:{
-                    legacy:{favorite_count:likes,created_at:new Date(timestamp).toUTCString()}}}}}
-                : {core:{user_results:{result:{rest_id:person}}},legacy:{retweeted_status_results:{
-                    result:{counts:{favorite_count:likes},details:{created_at_ms:String(timestamp)}}}}};
-              return {entryId:id,content:{itemContent:{tweet_results:{result}}}};
+            const main = document.querySelector("main");
+            function add(id, person, likes, age) {
+              const node=document.createElement("article");
+              node.id = id;
+              const label=person ? '<div><svg></svg><a href="/'+person+'">'+person+' reposted</a></div>' : "";
+              node.innerHTML=label+'<div><a href="/test/status/'+id+'">'+age+'</a><div role="group"><button></button><button></button><button aria-label="'+likes+' Likes"></button></div></div>';
+              main.appendChild(node);
             }
-            window.rows = [
-              {entryId:"original"}, row("old","a",90,120), row("other","b",1,1),
-              {entryId:"quote",content:{itemContent:{tweet_results:{result:{quoted_tweet_results:{}}}}}},
-              row("new","a",30,1), row("legacy","a",20,2,true), {entryId:"promoted-1"}, {entryId:"cursor"}
-            ];
-            async function ids(limit, op="HomeLatestTimelineQuery", mode="following") {
+            add("original", null,0,"1m");
+            add("old","a",90,"5d");
+            add("other","b",1,"1h");
+            add("new","a",30,"1h");
+            add("quote",null,0,"1h");
+            add("extra","a",20,"2h");
+            function ids(limit,mode="following") {
               window.__SOCIALITE_X_UPDATE_CONFIG__({repostLimit:limit,mode});
-              const res = await fetch("/i/api/graphql/test/"+op+"?variables=test");
-              return (await res.json()).data.instructions[0].entries.map(e=>e.entryId).join(",");
+              return Array.from(main.children).filter(n=>getComputedStyle(n).display!=="none").map(n=>n.id).join(",");
             }
-            return [await ids(1),await ids(2,"HomeLatestTimeline"),await ids(0),await ids(-1),
-              await ids(0,"UserTweets"),await ids(0,"HomeLatestTimelineQuery","profile")];
+            const apis=[fetch,XMLHttpRequest.prototype.open,XMLHttpRequest.prototype.send];
+            const result=[ids(1),ids(2),ids(0),ids(-1),ids(0,"profile"), String(apis.every((v,i)=>v===originalAPIs[i]))];
+            ids(1);
+            document.getElementById("old").innerHTML="<div>New original</div>";
+            await new Promise(r=>setTimeout(r,175));
+            result.push(String(!document.getElementById("old").hasAttribute("data-socialite-repost")));
+            return result;
             """, arguments: [:], in: nil, contentWorld: .page)
-        let all = "original,old,other,quote,new,legacy,cursor"
+        let all = "original,old,other,new,quote,extra"
         XCTAssertEqual(value as? [String], [
-            "original,other,quote,new,cursor", "original,other,quote,new,legacy,cursor",
-            "original,quote,cursor", all, all, all
+            "original,other,new,quote","original,other,new,quote,extra","original,quote",all,all,"true","true"
         ])
+    }
+
+    func testUnreadBadgesOnlyMirrorTheSiteAndDoNotReadConversations() async throws {
+        for host in ["www.instagram.com", "x.com"] {
+            let instagram = host == "www.instagram.com"
+            let stub = WKUserScript(source: """
+                window.counts=[];
+                const handler={postMessage(m){ if(m.type==="inboxCount") counts.push(m.count+":"+m.increased) }};
+                Object.defineProperty(window, "webkit", {value:{messageHandlers:{socialite:handler,socialiteX:handler}}});
+                """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+            let scripts = instagram ? InstagramScriptLoader.makeUserScripts(configJSON: "{}") : XScriptLoader.makeUserScripts(configJSON: "{}")
+            let link = instagram ? "/direct/inbox/" : "/i/chat"
+            let view = try await page(host: host, html: """
+                <a href="\(link)"><span>2</span></a><main>99</main>
+                """, scripts: [stub] + scripts)
+            let result = try await view.callAsyncJavaScript("""
+                const link = document.querySelector('a');
+                const wait=()=>new Promise(r=>setTimeout(r,160));
+                link.innerHTML='<div aria-label="Direct messaging – 3 new notifications">3</div>';
+                await wait();
+                link.firstElementChild.setAttribute("aria-label", "Direct messaging – 4 new notifications");
+                await wait();
+                link.innerHTML='<span>0</span>';
+                await wait();
+                window.__SOCIALITE_VISIBLE__(false);
+                link.innerHTML='<span>5</span>';
+                await wait();
+                window.__SOCIALITE_VISIBLE__(true);
+                await wait();
+                return window.counts;
+                """, arguments: [:], in: nil, contentWorld: .page)
+            XCTAssertEqual(result as? [String], ["2:false","3:true","4:true","0:false","5:false"], host)
+        }
     }
 
     func testFollowingActivatedOnceAndBackgroundWorkResumes() async throws {

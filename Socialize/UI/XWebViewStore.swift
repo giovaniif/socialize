@@ -131,6 +131,7 @@ final class XWebViewStore: NSObject, ObservableObject {
     @Published var isAuthenticated: Bool = false
     @Published var isCheckingAuth: Bool = true
     @Published var toastMessage: String?
+    @Published private(set) var inboxCount = 0
     @Published private(set) var composeTabs: Set<XTab> = []
     @Published private(set) var paths: [XTab: String] = [:]
     @Published private(set) var loadingProgress: [XTab: Double] = [:]
@@ -311,6 +312,7 @@ final class XWebViewStore: NSObject, ObservableObject {
             view.uiDelegate = nil
         }
         webViews.removeAll()
+        inboxCount = 0
         paths.removeAll()
         composeTabs.removeAll()
         loadingProgress.removeAll()
@@ -644,6 +646,16 @@ extension XWebViewStore: WKScriptMessageHandler {
             return
         }
 
+        if type == "inboxCount" {
+            guard let source = message.webView, source === webViews[.following],
+                  visibleTab == .following, let count = body["count"] as? Int, (0...100).contains(count) else { return }
+            if count > inboxCount, body["increased"] as? Bool == true, settings.showInboxAlerts,
+               UIApplication.shared.applicationState == .active {
+                showToast("New message on X")
+            }
+            if count != inboxCount { inboxCount = count }
+            return
+        }
         if type == "composeAvailable", let available = body["available"] as? Bool,
            let tab = webViews.first(where: { $0.value === message.webView })?.key {
             if available { composeTabs.insert(tab) } else { composeTabs.remove(tab) }

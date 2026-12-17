@@ -10,13 +10,15 @@ Socialize loads Instagram and X in Apple's WebKit browser views. When you sign i
 
 ## Data on your device
 
-WebKit keeps website data, including session cookies, so you can stay signed in. Socialize saves settings, filter counters and profile identifiers on your device. To clear a platform's session and local alert history, open Controls, select the platform and sign out. This does not delete your Instagram or X account.
+WebKit keeps website data, including session cookies, so you can stay signed in. Socialize saves settings, filter counters and profile identifiers on your device. To clear a platform's session, open Controls, select the platform and sign out. This does not delete your Instagram or X account.
 
-## Optional message alerts
+## Temporary browsing
 
-If you enable message alerts, Socialize uses your session cookies to request recent inbox activity directly from each enabled service. It checks while open and when iOS permits background refresh. The app filters results on your device and keeps up to 400 message identifiers per service to avoid duplicate alerts. No Socialize server relays your messages.
+Browse the web opens a separate, nonpersistent WebKit session. Websites you visit receive requests from your device. The tab does not share your Instagram or X sessions. Tap Done to close it.
 
-Local notifications can show sender names and message previews on the Lock Screen. You can turn off alerts in Controls or change preview visibility in iOS notification settings.
+## In-app message alerts
+
+Socialize mirrors the unread count displayed on the feed page. Optional banners appear when that count increases while the feed is open. The app does not make separate inbox requests, save message previews or check for messages in the background. Opening DMs loads the service’s own inbox on your device.
 
 ## Media permissions
 

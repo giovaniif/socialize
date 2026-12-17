@@ -6,7 +6,6 @@ struct SettingsView: View {
     @ObservedObject var settings: FilterSettings
     @ObservedObject var instagramStore: InstagramWebViewStore
     @ObservedObject var xStore: XWebViewStore
-    @ObservedObject var notificationManager: DMNotificationManager
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -28,8 +27,14 @@ struct SettingsView: View {
                     xFiltersSection
                 }
 
+                Section {
+                    Toggle(isOn: $settings.showInboxAlerts) {
+                        Label("In-app DM alerts", systemImage: "bell.badge")
+                    }
+                } footer: {
+                    Text("Get a banner when the site’s unread count increases while you browse the feed. Shared posts may count as messages.")
+                }
                 statsSection
-                notificationsSection
                 homeScreenShortcutsSection
                 sessionSection
             }
@@ -43,7 +48,6 @@ struct SettingsView: View {
             .alert("Sign out of Instagram?", isPresented: $showInstagramSignOut) {
                 Button("Sign Out", role: .destructive) {
                     instagramStore.clearSessionCookies()
-                    notificationManager.resetNotificationHistory(for: .instagram)
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -52,7 +56,6 @@ struct SettingsView: View {
             .alert("Sign out of X?", isPresented: $showXSignOut) {
                 Button("Sign Out", role: .destructive) {
                     xStore.clearSessionCookies()
-                    notificationManager.resetNotificationHistory(for: .x)
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -109,87 +112,6 @@ struct SettingsView: View {
             }
         } header: {
             Text("Protection Active")
-        }
-    }
-
-    // MARK: - Smart Real-DM Notifications
-
-    private var notificationsSection: some View {
-        Section {
-            Toggle(isOn: $notificationManager.isEnabled) {
-                Label("Real DM Notifications", systemImage: "bell.badge")
-            }
-
-            if notificationManager.permissionDenied {
-                Button {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        openURL(url)
-                    }
-                } label: {
-                    Label("Enable Notifications in iOS Settings", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                }
-            }
-
-            if notificationManager.isEnabled {
-                Toggle(isOn: $notificationManager.ignoreReelsAndShares) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Ignore Reels & Shared Posts")
-                        Text("Only alerts for text, voice notes, photos & story replies")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Toggle(isOn: $notificationManager.checkInstagram) {
-                    Label("Instagram DMs", systemImage: "camera.aperture")
-                }
-
-                Toggle(isOn: $notificationManager.checkX) {
-                    Label("X DMs", systemImage: "xmark")
-                }
-
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        if let status = notificationManager.lastStatusMessage {
-                            Text(status)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else if let checked = notificationManager.lastCheckedAt {
-                            Text("Last checked \(checked.formatted(date: .omitted, time: .shortened))")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Text("Notified: \(notificationManager.notifiedCount) · Reels silenced: \(notificationManager.skippedReelsCount)")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-
-                    if notificationManager.isChecking {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Button("Check") {
-                            Task { await notificationManager.checkNow(silentStatus: false) }
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    }
-
-                    Button("Test") {
-                        Task { await notificationManager.sendTestNotification() }
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-                .padding(.vertical, 2)
-            }
-        } header: {
-            Text("Smart DM Notifications")
-        } footer: {
-            Text("Runs 100% on-device using your local session — no external servers. iOS Background App Refresh checks periodically (~15–30 min in background) and immediately while Socialize is open.")
         }
     }
 
@@ -358,7 +280,7 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                Text("Ranks each new batch in Following by likes, replies, reposts and age. Original posts and quotes stay in order. Pull to refresh to update loaded posts.")
+                Text("Compares reposts loaded together using the counts and dates shown on the page. Original posts and quotes stay in order.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

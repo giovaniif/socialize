@@ -900,6 +900,31 @@
     return cards;
   }
 
+  // Only mirror the unread count rendered by the site's own navigation.
+  // Never open the inbox, read message text or make a network request.
+  var lastInboxCount;
+  var inboxLink;
+  var badgeObserver = new MutationObserver(syncInboxBadge);
+  function syncInboxBadge() {
+    if (!active || config.mode !== "following") return;
+    var link = inboxLink?.isConnected ? inboxLink : document.querySelector('a[href="/direct/inbox/"],a[href="/direct/inbox"]');
+    if (inboxLink !== link) {
+      badgeObserver.disconnect();
+      inboxLink = link;
+      if (link) badgeObserver.observe(link, {
+        childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label"]
+      });
+    }
+    if (!link) return;
+    var badge = link.querySelector('[aria-label*="Direct messaging" i],[aria-label*="unread" i],[aria-label*="não lida" i]');
+    var label = badge?.getAttribute("aria-label") || link.getAttribute("aria-label") || "";
+    var match = label.match(/\d+/) || link.textContent.trim().match(/^\d+\+?$/);
+    var count = match ? Math.min(100, parseInt(match[0], 10)) : 0;
+    if (lastInboxCount === count) return;
+    postMessage({type:"inboxCount", count:count, increased:lastInboxCount !== undefined && count > lastInboxCount});
+    lastInboxCount = count;
+  }
+
   function cleanDOM() {
     if (cleanTimer !== null) clearTimeout(cleanTimer);
     cleanTimer = null;
@@ -919,6 +944,7 @@
         enforceSingleDMReelLock();
         return;
       }
+      syncInboxBadge();
       hideInstagramBottomNav();
       detectOwnProfileFallback();
       hideAppNagBanners();
@@ -987,7 +1013,10 @@
   window.__SOCIALITE_VISIBLE__ = function (visible) {
     if (visible === active) return;
     active = visible;
+    lastInboxCount = undefined;
     if (!active) {
+      badgeObserver.disconnect();
+      inboxLink = null;
       observer.disconnect();
       dirty.clear();
       clearTimeout(cleanTimer);

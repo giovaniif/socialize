@@ -124,6 +124,7 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
     @Published var isAuthenticated: Bool = false
     @Published var isCheckingAuth: Bool = true
     @Published var toastMessage: String?
+    @Published private(set) var inboxCount = 0
     @Published var isLoadingByTab: [InstagramTab: Bool] = [:]
     @Published var progressByTab: [InstagramTab: Double] = [:]
     @Published var canGoBackByTab: [InstagramTab: Bool] = [:]
@@ -304,6 +305,7 @@ final class InstagramWebViewStore: NSObject, ObservableObject {
             wv.uiDelegate = nil
         }
         webViews.removeAll()
+        inboxCount = 0
         currentPathByTab.removeAll()
         storiesOverlayOpen = false
         visibleTab = nil
@@ -679,6 +681,16 @@ extension InstagramWebViewStore: WKScriptMessageHandler {
             return
         }
 
+        if type == "inboxCount" {
+            guard let source = message.webView, source === webViews[.following],
+                  visibleTab == .following, let count = body["count"] as? Int, (0...100).contains(count) else { return }
+            if count > inboxCount, body["increased"] as? Bool == true, settings.showInboxAlerts,
+               UIApplication.shared.applicationState == .active {
+                showToast("New message on Instagram")
+            }
+            if count != inboxCount { inboxCount = count }
+            return
+        }
         if type == "blocked" {
             let rawCategory = body["category"] as? String ?? ""
             let reason = body["reason"] as? String ?? ""

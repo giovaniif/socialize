@@ -4,13 +4,13 @@ struct ContentView: View {
     @ObservedObject var settings: FilterSettings
     @ObservedObject var instagramStore: InstagramWebViewStore
     @ObservedObject var xStore: XWebViewStore
-    @ObservedObject var notificationManager: DMNotificationManager
 
     @State private var instagramSection: AppSection = .feed
     @State private var xSection: AppSection = .feed
     @State private var mountedInstagram: Set<InstagramTab> = []
     @State private var mountedX: Set<XTab> = []
     @State private var showingControls = false
+    @State private var browsing = false
     @Namespace private var tabHighlightNamespace
 
     private var activePlatform: SocialPlatformID {
@@ -113,12 +113,14 @@ struct ContentView: View {
         .onChange(of: xStore.isAuthenticated) { _, signedIn in
             if !signedIn { mountedX.removeAll() }
         }
+        .fullScreenCover(isPresented: $browsing) {
+            FocusBrowser()
+        }
         .sheet(isPresented: $showingControls) {
             SettingsView(
                 settings: settings,
                 instagramStore: instagramStore,
-                xStore: xStore,
-                notificationManager: notificationManager
+                xStore: xStore
             )
             .presentationDragIndicator(.visible)
         }
@@ -129,6 +131,7 @@ struct ContentView: View {
     }
 
     func applyRoute(_ route: AppRoute) {
+        browsing = false
         settings.activePlatform = route.platform
         showingControls = route.section == .controls
         if !showingControls { setActiveSection(route.section) }
@@ -157,7 +160,7 @@ struct ContentView: View {
         } else {
             ZStack {
                 ForEach([InstagramTab.following, .dms, .profile]) { tab in
-                    let visible = activePlatform == .instagram && instagramTab == tab
+                    let visible = !browsing && activePlatform == .instagram && instagramTab == tab
                     if visible || mountedInstagram.contains(tab) {
                         ZStack(alignment: .top) {
                             if tab == .following {
@@ -236,7 +239,7 @@ struct ContentView: View {
         } else {
             ZStack {
                 ForEach(XTab.allCases) { tab in
-                    let visible = activePlatform == .x && xTab == tab
+                    let visible = !browsing && activePlatform == .x && xTab == tab
                     if visible || mountedX.contains(tab) {
                         ZStack(alignment: .top) {
                             XWebView(tab: tab, store: xStore)
@@ -357,10 +360,22 @@ struct ContentView: View {
         HStack(spacing: 8) {
             if isActivePlatformAuthenticated {
                 floatingTabCapsule
+            } else {
+                Button { browsing = true } label: {
+                    Label("Browse the web", systemImage: "globe")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 20).frame(minHeight: 52)
+                }
+                .buttonStyle(.plain)
+                .modifier(LiquidGlassCapsuleModifier())
             }
             platformSwitcherOrb
         }
         .padding(.horizontal, 12)
+    }
+
+    private var inboxCount: Int {
+        activePlatform == .instagram ? instagramStore.inboxCount : xStore.inboxCount
     }
 
     private var composeTab: XTab? {
@@ -384,6 +399,17 @@ struct ContentView: View {
                         Image(systemName: section.systemImage)
                             .font(.system(size: 17, weight: .medium))
                             .symbolVariant(selected ? .fill : .none)
+                            .overlay(alignment: .topTrailing) {
+                                if section == .dms && inboxCount > 0 {
+                                    Text(inboxCount > 99 ? "99+" : String(inboxCount))
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 3)
+                                        .frame(minWidth: 14, minHeight: 14)
+                                        .background(.red, in: Capsule())
+                                        .offset(x: 11, y: -5)
+                                }
+                            }
                         Text(section.title)
                             .font(.caption2.weight(.medium))
                             .lineLimit(1)
@@ -402,6 +428,7 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(section.title)
+                .accessibilityValue(section == .dms && inboxCount > 0 ? "\(inboxCount) unread" : "")
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
             if let tab = composeTab {
@@ -433,6 +460,9 @@ struct ContentView: View {
             }
             .pickerStyle(.inline)
             Divider()
+            Button { browsing = true } label: {
+                Label("Browse the web", systemImage: "globe")
+            }
             Button {
                 showingControls = true
             } label: {

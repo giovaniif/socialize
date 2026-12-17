@@ -25,7 +25,7 @@
 
 Social networks are still how we keep up with real friends — Stories, photos, and Direct Messages — yet the official apps bury those features under endless short-form video traps and algorithmic rage-bait feeds.
 
-**Socialize** is a native SwiftUI + WebKit iOS client that strips out the addictive loops while keeping everything actually useful:
+**Socialize** is a SwiftUI browser with local filters for Instagram and X. Tap **Browse the web** to open any HTTPS page in a temporary session without signing in. Hide images or videos from the page menu. Closing the browser leaves your social tabs in place.
 
 | Feature | Instagram in Socialize | X in Socialize |
 | :--- | :--- | :--- |
@@ -33,7 +33,7 @@ Social networks are still how we keep up with real friends — Stories, photos, 
 | **Short-Form & Explore Blocked** | Blocks `/reels`, `/reel/*`, `/explore`, `/discover`, and profile Reels tabs | Blocks `/explore`, `/i/trends`, `/i/grok`, `/i/premium`, and **Who to Follow** |
 | **Ads & Suggestions Stripped** | Hides Suggested Posts, non-followed cards, Sponsored posts & "Open in App" traps | Hides Promoted / Ad tweets & app-download banners |
 | **Direct Messages** | Full inbox & threads (auto-hides bottom pill inside chats) | Full DMs inbox & threads (auto-hides bottom pill inside chats) |
-| **Smart DM Notifications** | On-device alerts for real text, voice notes, photos & Story replies — **Reels silenced** | On-device alerts for unread real DMs |
+| **DM badges** | Mirrors the unread count shown in the feed | Mirrors the unread count shown in the feed |
 | **Profile** | Auto-detects your `@username` with Reels tab stripped | Auto-detects your `@handle` cleanly |
 
 ---
@@ -42,24 +42,14 @@ Social networks are still how we keep up with real friends — Stories, photos, 
 
 - Tap the platform icon beside **Feed**, **DMs** and **Profile** to switch between Instagram and X or open **Controls**.
 - Each tab keeps its page and scroll position. Returning to a loaded tab resumes where you left off. Tap the selected tab again to return to its start.
-- In **Controls → X → Reposts per person**, choose **All**, **None**, **Top 1** (default) or **Top 2**. For each new batch in Following, Socialize ranks reposts from the same account using likes, replies, reposts and age. It keeps the remaining posts in chronological order. Pull to refresh after changing the limit.
+- In **Controls → X → Reposts per person**, choose **All**, **None**, **Top 1** (default) or **Top 2**. Socialize compares reposts rendered together in Following using the reaction counts and timestamps on the page. Posts stay in chronological order.
 - Instagram Stories scroll with the Following feed. Swipe horizontally across the tray to browse stories.
 - **Home Screen App Icons & iOS Shortcuts**: Uninstall the official Instagram and X apps completely. Socialize registers native `AppIntents` (`Open Instagram`, `Open X`, `Open Instagram DMs`, `Open X DMs`) and saves crisp 1024×1024 Instagram & X icons to your Photos in one tap so you can put familiar launchers right on your Home Screen.
-- Filters run on your device. Sign-in and inbox checks connect directly to the services you use. See the [privacy policy](PRIVACY.md).
-
-## Controls on iPhone
-
-<p align="center">
-  <img src="docs/appstore-screenshots/build-3/01-instagram.jpg" alt="Instagram feed filters" width="30%" />
-  <img src="docs/appstore-screenshots/build-3/02-x.jpg" alt="X repost limits" width="30%" />
-  <img src="docs/appstore-screenshots/build-3/03-notifications.jpg" alt="Message alert settings" width="30%" />
-</p>
-
----
+- Filters run on your device. In-app DM alerts use changes to the site’s unread badge. They can include shared posts and require the feed to be open. Socialize does not poll inboxes or send background alerts. See the [privacy policy](PRIVACY.md).
 
 ## Architecture
 
-Socialize uses a **3-layer defense-in-depth engine** per platform:
+Filters apply to pages in WebKit. The temporary browser keeps its session separate from both social platforms.
 
 ```
 Socialize/
@@ -69,8 +59,6 @@ Socialize/
 ├── Core/
 │   ├── SocialTab.swift              # Platform & tab models
 │   ├── FilterSettings.swift         # Live persisted filter toggles & blocked counters
-│   ├── DMNotificationFilter.swift   # Pure Instagram & X inbox parser (silences Reels)
-│   ├── DMNotificationManager.swift  # On-device UNUserNotificationCenter + BGAppRefreshTask
 │   └── HomeScreenIconGenerator.swift# 1024×1024 vector launcher icon renderer & Photos saver
 ├── Platforms/
 │   ├── Instagram/
@@ -83,10 +71,11 @@ Socialize/
 │       └── XScriptLoader.swift
 └── UI/
     ├── ContentView.swift            # Split Liquid Glass bottom bar & platform switcher
+    ├── FocusBrowser.swift           # Temporary browser for public web pages
     ├── UnifiedFeedView.swift        # UIKit host for Stories and Following
     ├── InstagramWebViewStore.swift  # Instagram session, tab state and live filter settings
     ├── XWebViewStore.swift          # X authentication and persistent tab navigation
-    └── SettingsView.swift           # Controls, Smart DM Notifications & Home Screen icons
+    └── SettingsView.swift           # Controls, in-app alerts and shortcuts
 ```
 
 ---
