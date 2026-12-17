@@ -120,12 +120,16 @@ xcodebuild test \
 
 ## Deep Links
 
-Socialize supports `socialize://` URLs (great for Shortcuts and automations):
+Use `socialize://` for Shortcuts and automations. Update any shortcuts that still use `socialite://`. Web links stay with iOS and the browser you choose.
 
 - `socialize://instagram` · `socialize://instagram/dms` · `socialize://instagram/profile`
 - `socialize://x` · `socialize://x/dms` · `socialize://x/profile`
 
 ---
+
+## Website access
+
+[Browsing and content](BROWSING.md) explains how filtering works and which website terms apply.
 
 ## License
 

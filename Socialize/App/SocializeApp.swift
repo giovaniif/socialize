@@ -29,37 +29,34 @@ struct SocializeApp: App {
     }
 
     static func parseDeepLink(_ url: URL) -> AppRoute? {
-        let scheme = url.scheme?.lowercased()
-        guard scheme == "socialize" || scheme == "socialite" else { return nil }
-        let host = (url.host ?? "").lowercased()
-        let pathParts = url.pathComponents
-            .map { $0.lowercased() }
-            .filter { $0 != "/" && !$0.isEmpty }
+        // Only the app's own shortcuts can change tabs. Never consume a URL
+        // passed as a query, fragment, encoded path or unknown route.
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.scheme?.lowercased() == "socialize",
+              parts.user == nil, parts.password == nil, parts.port == nil,
+              parts.query == nil, parts.fragment == nil,
+              let host = parts.percentEncodedHost?.lowercased() else { return nil }
 
-        switch host {
-        case "x", "twitter":
-            let section = parseSection(pathParts.first)
-            return AppRoute(platform: .x, section: section)
-        case "instagram", "ig":
-            let section = parseSection(pathParts.first)
-            return AppRoute(platform: .instagram, section: section)
-        case "dms", "direct", "messages":
-            return AppRoute(platform: .instagram, section: .dms)
-        case "profile", "me":
-            return AppRoute(platform: .instagram, section: .profile)
-        case "following", "feed", "stories", "":
-            return AppRoute(platform: .instagram, section: .feed)
-        default:
-            return AppRoute(platform: .instagram, section: .feed)
+        var path = parts.percentEncodedPath.lowercased()
+        if path.count > 1, path.hasSuffix("/"), !path.hasSuffix("//") { path.removeLast() }
+        if ["instagram", "ig", "x", "twitter"].contains(host) {
+            let platform: SocialPlatformID = (host == "x" || host == "twitter") ? .x : .instagram
+            let section: AppSection
+            switch path {
+            case "", "/", "/feed", "/following": section = .feed
+            case "/dms", "/direct", "/messages": section = .dms
+            case "/profile", "/me": section = .profile
+            case "/controls", "/settings": section = .controls
+            default: return nil
+            }
+            return AppRoute(platform: platform, section: section)
         }
-    }
-
-    private static func parseSection(_ slug: String?) -> AppSection {
-        switch slug {
-        case "dms", "direct", "messages": return .dms
-        case "profile", "me": return .profile
-        case "controls", "settings": return .controls
-        default: return .feed
+        guard path.isEmpty || path == "/" else { return nil }
+        switch host {
+        case "dms", "direct", "messages": return AppRoute(platform: .instagram, section: .dms)
+        case "profile", "me": return AppRoute(platform: .instagram, section: .profile)
+        case "following", "feed", "stories": return AppRoute(platform: .instagram, section: .feed)
+        default: return nil
         }
     }
 }

@@ -75,10 +75,25 @@ final class XPlatformTests: XCTestCase {
             SocializeApp.parseDeepLink(URL(string: "socialize://instagram")!),
             AppRoute(platform: .instagram, section: .feed)
         )
-        XCTAssertEqual(
-            SocializeApp.parseDeepLink(URL(string: "socialite://x/dms")!),
-            AppRoute(platform: .x, section: .dms)
-        )
+    }
+
+    func testExternalLinksAndUnrecognizedRoutesDoNotOpenSocialTabs() throws {
+        for raw in [
+            "https://claude.ai/share/example", "http://example.org", "https://x.com/user",
+            "https://instagram.com/user", "socialite://x/dms", "socialite://browser",
+            "socialize://browser", "socialize://", "socialize://instagram/unknown",
+            "socialize://x/dms/extra", "socialize://x//profile", "socialize://x/%64ms",
+            "socialize://x?url=https://example.org", "socialize://x#https://example.org",
+            "socialize://example.org@x", "socialize://x:80", "socialize://profile/extra"
+        ] {
+            XCTAssertNil(SocializeApp.parseDeepLink(try XCTUnwrap(URL(string: raw))), raw)
+        }
+    }
+
+    func testInstalledAppClaimsOnlyItsOwnURLScheme() throws {
+        let types = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String:Any]])
+        let schemes = types.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
+        XCTAssertEqual(schemes, ["socialize"])
     }
 
     func testHomeScreenIconRendererProducesValidImages() {
@@ -86,6 +101,7 @@ final class XPlatformTests: XCTestCase {
         let xIcon = HomeScreenIconGenerator.renderIcon(for: .x, size: 128)
         XCTAssertEqual(igIcon.size, CGSize(width: 128, height: 128))
         XCTAssertEqual(xIcon.size, CGSize(width: 128, height: 128))
+        XCTAssertNotEqual(igIcon.pngData(), xIcon.pngData())
     }
 }
 

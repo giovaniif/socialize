@@ -37,6 +37,15 @@ struct SettingsView: View {
                 statsSection
                 homeScreenShortcutsSection
                 sessionSection
+
+                Section {
+                    Link("Browsing and content", destination: URL(string: "https://github.com/giovaniif/socialize/blob/main/BROWSING.md")!)
+                    Link("Privacy policy", destination: URL(string: "https://github.com/giovaniif/socialize/blob/main/PRIVACY.md")!)
+                } header: {
+                    Text("About Socialize")
+                } footer: {
+                    Text("Socialize is an independent browser. Filters change what you see on this device. Each website’s terms apply. Content belongs to its respective owners.")
+                }
             }
             .navigationTitle("Controls")
             .navigationBarTitleDisplayMode(.inline)
@@ -115,7 +124,7 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Home Screen App Icons (Uninstall Official Apps)
+    // MARK: - Home Screen shortcuts
 
     private var homeScreenShortcutsSection: some View {
         Section {
@@ -127,9 +136,9 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.vertical, 2)
         } header: {
-            Text("Home Screen App Icons")
+            Text("Socialize shortcuts")
         } footer: {
-            Text("Uninstall the official Instagram & X apps. Save each icon to Photos, tap Add Shortcut (or open ShortcutsLink above), then in Shortcuts tap Share → Add to Home Screen with the saved icon and name \"Instagram\" or \"X\".")
+            Text("Save an icon to Photos and create a shortcut in Shortcuts. Choose Share → Add to Home Screen to open that site in Socialize.")
         }
     }
 

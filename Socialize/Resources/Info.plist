@@ -28,7 +28,6 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>socialize</string>
-				<string>socialite</string>
 			</array>
 		</dict>
 	</array>

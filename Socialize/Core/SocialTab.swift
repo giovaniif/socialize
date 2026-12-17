@@ -64,7 +64,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
-/// Unified routing destination used by AppIntents and `socialite://` deep links.
+/// Unified routing destination used by AppIntents and `socialize://` deep links.
 struct AppRoute: Equatable {
     let platform: SocialPlatformID
     let section: AppSection

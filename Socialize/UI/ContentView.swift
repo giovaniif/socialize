@@ -557,7 +557,7 @@ struct ContentView: View {
                         .foregroundStyle(LinearGradient(colors: [.orange, .pink, .purple],
                                                          startPoint: .bottomLeading, endPoint: .topTrailing))
                 } else {
-                    Text("𝕏").foregroundStyle(.primary)
+                    Text("X").foregroundStyle(.primary)
                 }
             }
             .font(.system(size: 22, weight: .semibold))
